@@ -5,6 +5,7 @@
 #include "ui/StockTickerWidget.h"
 #include "ui/StockTooltipWidget.h"
 
+#include <QWidget>
 #include <pluginsiteminterface.h>
 
 #include <QFileSystemWatcher>

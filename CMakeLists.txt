@@ -96,8 +96,13 @@ if(BUILD_QT_TARGETS)
 
     configure_file(
         ${CMAKE_CURRENT_SOURCE_DIR}/src/dock/stock-deepin.json.in
-        ${CMAKE_CURRENT_BINARY_DIR}/generated/stock-deepin.json
+        ${CMAKE_CURRENT_BINARY_DIR}/dock_gen/stock-deepin.json
         @ONLY
+    )
+    configure_file(
+        ${CMAKE_CURRENT_SOURCE_DIR}/src/dock/StockDockPlugin.h.in
+        ${CMAKE_CURRENT_BINARY_DIR}/dock_gen/StockDockPlugin.h
+        COPYONLY
     )
 
     # 共用 Qt5 UI 静态库
@@ -121,12 +126,12 @@ if(BUILD_QT_TARGETS)
 
     # 1. Deepin 20 / UOS 20 原生底部任务栏模块 (libstock-deepin-dock.so)
     add_library(stock-deepin-dock SHARED
-        src/dock/StockDockPlugin.h
+        ${CMAKE_CURRENT_BINARY_DIR}/dock_gen/StockDockPlugin.h
         src/dock/StockDockPlugin.cpp
     )
     target_include_directories(stock-deepin-dock PRIVATE
+        ${CMAKE_CURRENT_BINARY_DIR}/dock_gen
         ${CMAKE_CURRENT_SOURCE_DIR}/src
-        ${CMAKE_CURRENT_BINARY_DIR}/generated
         ${DDE_DOCK_INCLUDE_DIR}
     )
     target_link_libraries(stock-deepin-dock PRIVATE

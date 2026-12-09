@@ -1,4 +1,4 @@
-#include "StockDockPlugin.h"
+#include <StockDockPlugin.h>
 #include "core/ConfigManager.h"
 
 #include <QDir>

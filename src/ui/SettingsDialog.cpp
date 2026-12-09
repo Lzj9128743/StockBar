@@ -789,10 +789,10 @@ void SettingsDialog::OnSearchTriggered() {
         }
 
         if (!self) return;
-        QMetaObject::invokeMethod(self, [self, seq, results = std::move(results)]() mutable {
+        QMetaObject::invokeMethod(self.data(), [self, seq, results]() {
             if (!self || seq != self->search_seq_) return;
             self->btn_search_->setEnabled(true);
-            self->search_candidates_ = std::move(results);
+            self->search_candidates_ = results;
             self->list_search_results_->clear();
 
             if (self->search_candidates_.empty()) {
