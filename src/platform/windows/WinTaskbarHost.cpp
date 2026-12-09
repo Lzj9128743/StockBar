@@ -177,7 +177,7 @@ void WinTaskbarHost::RestoreWin10TaskListSpace() {
     if (parent && GetWindowRect(parent, &parent_rc) && GetWindowRect(win10_reserved_tasklist_, &list_rc)) {
         POINT top_left{list_rc.left, list_rc.top};
         ScreenToClient(parent, &top_left);
-        int restored_w = std::max(120, static_cast<int>(parent_rc.right - parent_rc.left) - top_left.x);
+        int restored_w = std::max<int>(120, static_cast<int>(parent_rc.right - parent_rc.left - top_left.x));
         MoveWindow(win10_reserved_tasklist_, top_left.x, top_left.y, restored_w, list_rc.bottom - list_rc.top, TRUE);
     }
     win10_reserved_tasklist_ = nullptr;
