@@ -50,8 +50,14 @@ jobs:
           VERSION: ${{ steps.ver.outputs.version }}
           ARCH: amd64
         run: |
+          set -o pipefail
           chmod +x scripts/build_deb.sh scripts/install.sh scripts/uninstall.sh
-          ./scripts/build_deb.sh
+          if ! ./scripts/build_deb.sh 2>&1 | tee /tmp/deb_build.log; then
+            grep -E "error:|undefined reference|AutoMoc|fatal error|CMake Error|dpkg-deb:" /tmp/deb_build.log | head -n 20 | while IFS= read -r line; do
+              echo "::error::$line"
+            done
+            exit 1
+          fi
 
       - name: Upload .deb artifact
         uses: actions/upload-artifact@v4
@@ -77,6 +83,12 @@ jobs:
           sudo apt-get install -y build-essential cmake pkg-config libcurl4-openssl-dev qtbase5-dev
       - name: Configure, build, and run unit tests
         run: |
+          set -o pipefail
           cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DBUILD_QT_TARGETS=ON -DBUILD_TESTS=ON
-          cmake --build build --parallel "$(nproc)"
+          if ! cmake --build build --parallel "$(nproc)" 2>&1 | tee /tmp/build.log; then
+            grep -E "error:|undefined reference|AutoMoc|fatal error" /tmp/build.log | head -n 20 | while IFS= read -r line; do
+              echo "::error::$line"
+            done
+            exit 1
+          fi
           (cd build && ctest --output-on-failure)

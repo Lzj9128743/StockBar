@@ -13,6 +13,7 @@
 #include <QScreen>
 #include <QTimer>
 #include <QWidget>
+#include <algorithm>
 #include <iostream>
 
 using namespace stockdeepin;
