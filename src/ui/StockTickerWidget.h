@@ -1,0 +1,70 @@
+#pragma once
+
+#include "core/StockService.h"
+
+#include <QColor>
+#include <QTimer>
+#include <QWidget>
+#include <optional>
+
+namespace stockdeepin {
+
+class StockTickerWidget : public QWidget {
+    Q_OBJECT
+
+public:
+    // 实时运行模式（绑定 StockService）
+    explicit StockTickerWidget(StockService* service, QWidget* parent = nullptr);
+    ~StockTickerWidget() override = default;
+
+    // 预览模式（供设置窗口顶部实时任务栏预览条使用）
+    void SetPreviewMode(bool enabled);
+    void SetPreviewSnapshot(const RenderSnapshot& snap, bool dark_mode, bool flash_highlight);
+
+    // 外部可手动触发一次刷新（如配置刚变更）
+    void RefreshNow();
+
+    // 当前是否检测到深色任务栏主题
+    bool IsDarkTheme() const;
+
+    QSize sizeHint() const override;
+    QSize minimumSizeHint() const override;
+
+signals:
+    void settingsRequested();
+    void geometryNeedsUpdate();
+    void hoveredChanged(bool hovered);
+
+protected:
+    void paintEvent(QPaintEvent* event) override;
+    void wheelEvent(QWheelEvent* event) override;
+    void mousePressEvent(QMouseEvent* event) override;
+    void mouseDoubleClickEvent(QMouseEvent* event) override;
+    void enterEvent(QEvent* event) override;
+    void leaveEvent(QEvent* event) override;
+    void changeEvent(QEvent* event) override;
+
+private slots:
+    void OnTickTimer();
+    void OnSingleClickTimeout();
+
+private:
+    QFont ComputeRenderFont(int height_px, DisplayMode mode) const;
+    int ComputeRequiredWidth(const RenderSnapshot& snap, const QFont& render_font) const;
+    void SyncSystemThemeColor();
+
+    StockService* service_ = nullptr;
+    QTimer tick_timer_;
+    QTimer single_click_timer_;
+
+    bool preview_mode_ = false;
+    RenderSnapshot preview_snapshot_;
+    bool preview_dark_mode_ = true;
+    bool preview_flash_highlight_ = false;
+
+    bool flash_highlight_ = false;
+    mutable uint64_t cached_width_ver_ = 0;
+    mutable int cached_width_px_ = 168;
+};
+
+} // namespace stockdeepin

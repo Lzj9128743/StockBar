@@ -1,0 +1,16 @@
+[Desktop Entry]
+Type=Application
+Name=Stock Deepin
+Name[zh_CN]=全球实时股票行情
+Comment=Global real-time stock & index taskbar monitor for Deepin 20 / UOS 20
+Comment[zh_CN]=Deepin 20 / UOS 20 任务栏全球实时股票与指数盯盘小工具（设置与悬浮条）
+Exec=stock-deepin --settings
+Icon=stock-deepin
+Terminal=false
+Categories=Finance;Utility;
+Actions=Floating;
+
+[Desktop Action Floating]
+Name=Open Floating Ticker Bar
+Name[zh_CN]=启动独立底部悬浮盯盘条
+Exec=stock-deepin

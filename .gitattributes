@@ -1,0 +1,4 @@
+* text=auto eol=lf
+*.sh text eol=lf
+*.desktop text eol=lf
+*.in text eol=lf
