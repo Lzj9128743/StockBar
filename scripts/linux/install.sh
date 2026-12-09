@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Deepin 20 / 统信 UOS 20 一键本地编译、测试并安装脚本
+# Deepin 20 / 统信 UOS 20 一键本地编译、测试并安装脚本 (StockBar)
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-ROOT_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
+ROOT_DIR="$(cd "${SCRIPT_DIR}/../.." && pwd)"
 BUILD_DIR="${ROOT_DIR}/build"
 
 echo "============================================================"
-echo "  全球实时股票行情 Deepin 任务栏版 (Stock-deb) 一键安装"
+echo "  StockBar 全球实时股票行情 Deepin 任务栏版 一键安装"
 echo "============================================================"
 
 if [[ "$(uname -s)" != "Linux" ]]; then
@@ -18,7 +18,6 @@ fi
 if [[ "${SKIP_APT:-0}" != "1" ]]; then
     echo "[1/5] 安装编译依赖 (cmake / g++ / Qt5 / libcurl / dde-dock-dev)..."
     sudo apt-get update
-    # dde-dock-dev 在部分精简镜像中可能未预装或名称不同，失败时自动回退仓库自带 Deepin 20 兼容头
     sudo apt-get install -y build-essential cmake pkg-config libcurl4-openssl-dev qtbase5-dev || true
     sudo apt-get install -y dde-dock-dev || echo "[WARN] 未找到 dde-dock-dev，将使用仓库内置 Deepin 20 兼容接口头。"
 fi
@@ -46,8 +45,8 @@ if pgrep -x dde-dock >/dev/null 2>&1; then
 fi
 
 echo ""
-echo "[OK] 安装完成！"
+echo "[OK] StockBar 安装完成！"
 echo "  - 底部任务栏：已自动嵌入「全球实时股票行情」（也可右键任务栏 -> 插件中开关）"
 echo "  - 交互方式：滚轮切股 | 左键暂停 | 双击打开设置 | 右键完整菜单 | 悬停查看全量行情"
-echo "  - 独立入口：应用启动器搜索「全球实时股票行情」，或终端运行 stock-deb / stock-deb --settings"
-echo "  - 配置文件：~/.config/stock-deb/config.json"
+echo "  - 独立入口：应用启动器搜索「StockBar」，或终端运行 stockbar / stockbar --settings"
+echo "  - 配置文件：~/.config/stockbar/config.json"

@@ -40,6 +40,7 @@ public:
         tooltip_ = new StockTooltipWidget(service_, nullptr);
         tooltip_->setWindowFlags(Qt::ToolTip | Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint);
         tooltip_->setAttribute(Qt::WA_ShowWithoutActivating, true);
+        tooltip_->SetStandaloneStyled(true);
 
         connect(ticker_, &StockTickerWidget::settingsRequested, this, [this]() { OpenSettings(); });
         connect(ticker_, &StockTickerWidget::geometryNeedsUpdate, this, [this]() { adjustSize(); });
@@ -212,11 +213,11 @@ private:
 };
 
 void PrintUsage() {
-    std::cout << "stock-deb (Stock-deb) - Deepin 20 / UOS 20 全球实时股票行情小工具\n"
+    std::cout << "stockbar (StockBar) - 跨平台全球实时股票行情小工具\n"
               << "用法:\n"
-              << "  stock-deb              启动独立桌面底部悬浮盯盘条（支持边缘/Alt+左键拖动）\n"
-              << "  stock-deb --settings   直接打开自选股与预警设置窗口（保存后实时同步到任务栏）\n"
-              << "  stock-deb --help       显示帮助信息\n";
+              << "  stockbar              启动独立桌面底部悬浮盯盘条（支持边缘/Alt+左键拖动）\n"
+              << "  stockbar --settings   直接打开自选股与预警设置窗口（保存后实时同步到任务栏）\n"
+              << "  stockbar --help       显示帮助信息\n";
 }
 
 } // namespace
@@ -226,8 +227,8 @@ int main(int argc, char* argv[]) {
     QCoreApplication::setAttribute(Qt::AA_UseHighDpiPixmaps);
 
     QApplication app(argc, argv);
-    app.setApplicationName(QStringLiteral("stock-deb"));
-    app.setApplicationVersion(QStringLiteral("1.1.2"));
+    app.setApplicationName(QStringLiteral("stockbar"));
+    app.setApplicationVersion(QStringLiteral("1.2.0"));
 
     bool settings_only = false;
     for (int i = 1; i < argc; ++i) {

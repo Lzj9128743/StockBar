@@ -1,0 +1,16 @@
+[Desktop Entry]
+Type=Application
+Name=StockBar
+Name[zh_CN]=StockBar 全球实时股票行情
+Comment=Cross-platform global real-time stock & index taskbar monitor
+Comment[zh_CN]=跨平台任务栏全球实时股票与指数盯盘小工具（设置与悬浮条）
+Exec=stockbar --settings
+Icon=stockbar
+Terminal=false
+Categories=Finance;Utility;
+Actions=Floating;
+
+[Desktop Action Floating]
+Name=Open Floating Ticker Bar
+Name[zh_CN]=启动独立底部悬浮盯盘条
+Exec=stockbar

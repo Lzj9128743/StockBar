@@ -55,7 +55,7 @@ SettingsDialog::SettingsDialog(
         live_quotes_[dq.quote.secid] = dq.quote;
     }
 
-    setWindowTitle(QStringLiteral("全球实时股票行情 - 设置 (Deepin)"));
+    setWindowTitle(QStringLiteral("StockBar - 全球实时股票行情设置"));
     resize(860, 650);
     setMinimumSize(760, 560);
 

@@ -24,6 +24,9 @@ public:
     // 外部可手动触发一次刷新（如配置刚变更）
     void RefreshNow();
 
+    // 外部覆盖深/浅色主题（Windows 任务栏由 SystemUsesLightTheme 决定，Linux 留空自动跟随系统调色板）
+    void SetDarkThemeOverride(std::optional<bool> dark_mode);
+
     // 当前是否检测到深色任务栏主题
     bool IsDarkTheme() const;
 
@@ -61,6 +64,7 @@ private:
     RenderSnapshot preview_snapshot_;
     bool preview_dark_mode_ = true;
     bool preview_flash_highlight_ = false;
+    std::optional<bool> dark_theme_override_;
 
     bool flash_highlight_ = false;
     mutable uint64_t cached_width_ver_ = 0;

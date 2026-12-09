@@ -123,6 +123,9 @@ void TestConfigRoundTrip() {
     cfg.show_scroll_bar = false;
     cfg.scroll_bar_color = "#F59E0B";
     cfg.hide_preview = true;
+    cfg.win_floating_mode = true;
+    cfg.win_dock_left = true;
+    cfg.win_offset_x = -40;
     cfg.watchlist[0].show_volume_row = true;
     cfg.watchlist[0].alert.price_high = 4000.0;
     cfg.watchlist[0].alert.change_pct_low = -2.5;
@@ -137,6 +140,9 @@ void TestConfigRoundTrip() {
     CHECK(loaded.watchlist[0].show_volume_row == true, "show_volume_row preserved");
     CHECK(loaded.scroll_bar_color == "#F59E0B", "scroll_bar_color preserved");
     CHECK(loaded.hide_preview == true, "hide_preview preserved");
+    CHECK(loaded.win_floating_mode == true, "win_floating_mode preserved");
+    CHECK(loaded.win_dock_left == true, "win_dock_left preserved");
+    CHECK(loaded.win_offset_x == -40, "win_offset_x preserved");
 
     uint32_t rgb = 0;
     CHECK(ParseHexColor("#60B8FF", rgb) && FormatHexColor(rgb) == "#60B8FF", "Hex RGB roundtrip");

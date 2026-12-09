@@ -286,19 +286,41 @@ std::string DefaultConfigPath() {
 #ifdef _WIN32
     const char* appdata = std::getenv("APPDATA");
     if (appdata && *appdata) {
-        return std::string(appdata) + "\\stock-deb\\config.json";
+        std::string target = std::string(appdata) + "\\StockBar\\config.json";
+        std::error_code ec;
+        if (!fs::exists(Utf8ToPath(target), ec)) {
+            std::string legacy = std::string(appdata) + "\\stock-deb\\config.json";
+            if (fs::exists(Utf8ToPath(legacy), ec)) {
+                fs::create_directories(Utf8ToPath(target).parent_path(), ec);
+                fs::copy_file(Utf8ToPath(legacy), Utf8ToPath(target), ec);
+            }
+        }
+        return target;
     }
-    return "stock-deb.json";
+    return "StockBar.json";
 #else
+    std::string base_dir;
     const char* xdg = std::getenv("XDG_CONFIG_HOME");
     if (xdg && *xdg) {
-        return std::string(xdg) + "/stock-deb/config.json";
+        base_dir = xdg;
+    } else if (const char* home = std::getenv("HOME"); home && *home) {
+        base_dir = std::string(home) + "/.config";
+    } else {
+        return "/tmp/stockbar-config.json";
     }
-    const char* home = std::getenv("HOME");
-    if (home && *home) {
-        return std::string(home) + "/.config/stock-deb/config.json";
+    std::string target = base_dir + "/stockbar/config.json";
+    std::error_code ec;
+    if (!fs::exists(Utf8ToPath(target), ec)) {
+        for (const char* legacy_dir : {"stock-deb", "stock-deepin"}) {
+            std::string legacy = base_dir + "/" + legacy_dir + "/config.json";
+            if (fs::exists(Utf8ToPath(legacy), ec)) {
+                fs::create_directories(Utf8ToPath(target).parent_path(), ec);
+                fs::copy_file(Utf8ToPath(legacy), Utf8ToPath(target), ec);
+                break;
+            }
+        }
     }
-    return "/tmp/stock-deb-config.json";
+    return target;
 #endif
 }
 
@@ -342,6 +364,7 @@ void ConfigManager::ClampConfig(PluginConfig& config) {
             config.scroll_bar_color.clear();
         }
     }
+    config.win_offset_x = std::clamp(config.win_offset_x, -400, 400);
 }
 
 std::string ConfigManager::Serialize(const PluginConfig& config) {
@@ -359,6 +382,9 @@ std::string ConfigManager::Serialize(const PluginConfig& config) {
     j["show_scroll_bar"] = config.show_scroll_bar;
     j["scroll_bar_color"] = config.scroll_bar_color;
     j["hide_preview"] = config.hide_preview;
+    j["win_floating_mode"] = config.win_floating_mode;
+    j["win_dock_left"] = config.win_dock_left;
+    j["win_offset_x"] = config.win_offset_x;
 
     json arr = json::array();
     for (const auto& item : config.watchlist) {
@@ -397,6 +423,9 @@ bool ConfigManager::Deserialize(const std::string& json_str, PluginConfig& out_c
         cfg.show_scroll_bar = j.value("show_scroll_bar", true);
         cfg.scroll_bar_color = j.value("scroll_bar_color", "");
         cfg.hide_preview = j.value("hide_preview", false);
+        cfg.win_floating_mode = j.value("win_floating_mode", false);
+        cfg.win_dock_left = j.value("win_dock_left", false);
+        cfg.win_offset_x = j.value("win_offset_x", 0);
 
         if (j.contains("watchlist") && j["watchlist"].is_array()) {
             for (const auto& ji : j["watchlist"]) {

@@ -82,6 +82,10 @@ struct PluginConfig {
     bool show_scroll_bar = true;     // 多股滚动时在最右侧显示进度条
     std::string scroll_bar_color;    // 滚动条滑块颜色（"" 表示跟随系统主题色，否则为 "#RRGGBB"）
     bool hide_preview = false;       // 设置窗口是否折叠任务栏预览区
+    // Windows 独立任务栏宿主选项（Linux dde-dock 忽略）
+    bool win_floating_mode = false;  // false: 原生贴靠/嵌入任务栏；true: 独立悬浮盯盘条
+    bool win_dock_left = false;      // false: 停靠在系统托盘左侧（靠右）；true: 停靠在任务栏左侧
+    int win_offset_x = 0;            // 任务栏水平微调偏移像素（-400 ~ +400）
 };
 
 // 单只标的实时行情快照
@@ -187,7 +191,7 @@ bool ShouldDisplayAlerts(RefreshSchedule schedule, bool is_ashare_trading_time);
 bool ParseHexColor(const std::string& hex, uint32_t& out_rgb);
 std::string FormatHexColor(uint32_t rgb);
 
-// 获取默认配置文件路径（Linux: ~/.config/stock-deb/config.json）
+// 获取默认配置文件路径（Windows: %APPDATA%\StockBar\config.json；Linux: ~/.config/stockbar/config.json）
 std::string DefaultConfigPath();
 
 } // namespace stockdeepin

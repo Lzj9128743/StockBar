@@ -1,5 +1,6 @@
 #include "StockTooltipWidget.h"
 
+#include <QPainter>
 #include <QPalette>
 #include <QShowEvent>
 
@@ -26,6 +27,33 @@ StockTooltipWidget::StockTooltipWidget(StockService* service, QWidget* parent)
     layout->addWidget(content_label_);
 }
 
+void StockTooltipWidget::SetDarkThemeOverride(std::optional<bool> dark_mode) {
+    dark_theme_override_ = dark_mode;
+}
+
+void StockTooltipWidget::SetStandaloneStyled(bool styled) {
+    standalone_styled_ = styled;
+    setAttribute(Qt::WA_TranslucentBackground, styled);
+}
+
+bool StockTooltipWidget::IsDarkTheme() const {
+    if (dark_theme_override_.has_value()) return *dark_theme_override_;
+    return palette().color(QPalette::WindowText).lightness() > 128;
+}
+
+void StockTooltipWidget::paintEvent(QPaintEvent* event) {
+    if (standalone_styled_) {
+        QPainter p(this);
+        p.setRenderHint(QPainter::Antialiasing, true);
+        const bool dark = IsDarkTheme();
+        p.setBrush(dark ? QColor(26, 29, 36, 245) : QColor(255, 255, 255, 248));
+        p.setPen(dark ? QColor(255, 255, 255, 38) : QColor(15, 23, 42, 34));
+        p.drawRoundedRect(rect().adjusted(1, 1, -1, -1), 8, 8);
+        return;
+    }
+    QWidget::paintEvent(event);
+}
+
 void StockTooltipWidget::showEvent(QShowEvent* event) {
     RefreshContent();
     QWidget::showEvent(event);
@@ -41,7 +69,7 @@ void StockTooltipWidget::RefreshContent() {
     const bool use_vol = (cfg.volume_metric == VolumeMetric::Volume);
     const bool red_up = (cfg.color_scheme == ColorScheme::ChinaRedUp);
 
-    const bool dark = palette().color(QPalette::WindowText).lightness() > 128;
+    const bool dark = IsDarkTheme();
     const QString c_text = dark ? "#F1F5F9" : "#0F172A";
     const QString c_muted = dark ? "#94A3B8" : "#64748B";
     const QString c_orange = dark ? "#FFB74D" : "#D97706";

@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.13)
-project(Stock-deb VERSION 1.1.2 LANGUAGES CXX)
+project(StockBar VERSION 1.2.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -17,7 +17,7 @@ else()
     add_compile_options(-Wall -Wextra)
 endif()
 
-# ======================== 核心引擎库 (stock_core) ========================
+# ======================== 跨平台核心引擎库 (stock_core) ========================
 set(CORE_SOURCES
     src/core/ConfigManager.cpp
     src/core/HttpClient.cpp
@@ -53,12 +53,8 @@ if(BUILD_TESTS)
     add_test(NAME core_unit_tests COMMAND test_core)
 endif()
 
-# ======================== Linux Qt5 任务栏模块 + 独立小工具 ========================
-if(UNIX AND NOT APPLE)
-    option(BUILD_QT_TARGETS "Build Deepin 20 dde-dock plugin and standalone app" ON)
-else()
-    option(BUILD_QT_TARGETS "Build Deepin 20 dde-dock plugin and standalone app" OFF)
-endif()
+# ======================== 跨平台 Qt5 UI 与各系统宿主 ========================
+option(BUILD_QT_TARGETS "Build Qt5 UI and platform taskbar targets" ON)
 
 if(BUILD_QT_TARGETS)
     set(CMAKE_AUTOMOC ON)
@@ -67,45 +63,7 @@ if(BUILD_QT_TARGETS)
 
     find_package(Qt5 COMPONENTS Core Gui Widgets REQUIRED)
 
-    # 优先使用本机安装的 /usr/include/dde-dock，缺失时回退到仓库自带的 Deepin 20 5.4.47 兼容头
-    set(DDE_DOCK_INCLUDE_DIR "" CACHE PATH "Path to dde-dock interface headers")
-    if(NOT DDE_DOCK_INCLUDE_DIR)
-        if(EXISTS "/usr/include/dde-dock/pluginsiteminterface.h")
-            set(DDE_DOCK_INCLUDE_DIR "/usr/include/dde-dock")
-        else()
-            set(DDE_DOCK_INCLUDE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/third_party/dde-dock")
-            message(STATUS "System /usr/include/dde-dock not found, using bundled Deepin 20 fallback headers: ${DDE_DOCK_INCLUDE_DIR}")
-        endif()
-    endif()
-
-    # 自动从本机 constants.h 提取精确的 DOCK_PLUGIN_API_VERSION，确保与 Deepin 20 / UOS 20 宿主 100% 匹配
-    set(DDE_DOCK_API_VERSION "" CACHE STRING "Override dde-dock plugin API version string (e.g. 1.2.3 or 1.1.1)")
-    if(NOT DDE_DOCK_API_VERSION)
-        if(EXISTS "${DDE_DOCK_INCLUDE_DIR}/constants.h")
-            file(READ "${DDE_DOCK_INCLUDE_DIR}/constants.h" _dock_constants_content)
-            string(REGEX MATCH "DOCK_PLUGIN_API_VERSION[ \t]+\"([^\"]+)\"" _api_match "${_dock_constants_content}")
-            if(CMAKE_MATCH_1)
-                set(DDE_DOCK_API_VERSION "${CMAKE_MATCH_1}")
-            endif()
-        endif()
-    endif()
-    if(NOT DDE_DOCK_API_VERSION)
-        set(DDE_DOCK_API_VERSION "1.2.3")
-    endif()
-    message(STATUS "Using dde-dock headers: ${DDE_DOCK_INCLUDE_DIR} (API version: ${DDE_DOCK_API_VERSION})")
-
-    configure_file(
-        ${CMAKE_CURRENT_SOURCE_DIR}/src/dock/stock-deb.json.in
-        ${CMAKE_CURRENT_BINARY_DIR}/dock_gen/stock-deb.json
-        @ONLY
-    )
-    configure_file(
-        ${CMAKE_CURRENT_SOURCE_DIR}/src/dock/StockDockPlugin.h.in
-        ${CMAKE_CURRENT_BINARY_DIR}/dock_gen/StockDockPlugin.h
-        COPYONLY
-    )
-
-    # 共用 Qt5 UI 静态库
+    # 双端共用的 Qt5 UI 静态库
     add_library(stock_ui STATIC
         src/ui/StockTickerWidget.h
         src/ui/StockTickerWidget.cpp
@@ -124,37 +82,99 @@ if(BUILD_QT_TARGETS)
         Qt5::Widgets
     )
 
-    # 1. Deepin 20 / UOS 20 原生底部任务栏模块 (libstock-deb-dock.so)
-    add_library(stock-deb-dock SHARED
-        ${CMAKE_CURRENT_BINARY_DIR}/dock_gen/StockDockPlugin.h
-        src/dock/StockDockPlugin.cpp
-    )
-    target_include_directories(stock-deb-dock PRIVATE
-        ${CMAKE_CURRENT_BINARY_DIR}/dock_gen
-        ${CMAKE_CURRENT_SOURCE_DIR}/src
-        ${DDE_DOCK_INCLUDE_DIR}
-    )
-    target_link_libraries(stock-deb-dock PRIVATE
-        stock_ui
-        Qt5::Core
-        Qt5::Gui
-        Qt5::Widgets
-    )
+    if(WIN32)
+        # ---------------- Windows 10/11 原生独立任务栏程序 (StockBar.exe) ----------------
+        add_executable(StockBar WIN32
+            src/platform/windows/WinThemeHelper.h
+            src/platform/windows/WinThemeHelper.cpp
+            src/platform/windows/WinTaskbarHost.h
+            src/platform/windows/WinTaskbarHost.cpp
+            src/platform/windows/main_win.cpp
+            packaging/windows/StockBar.rc
+        )
+        target_include_directories(StockBar PRIVATE
+            ${CMAKE_CURRENT_SOURCE_DIR}/src
+        )
+        target_link_libraries(StockBar PRIVATE
+            stock_ui
+            Qt5::Core
+            Qt5::Gui
+            Qt5::Widgets
+            dwmapi
+            shell32
+            advapi32
+            user32
+        )
+        install(TARGETS StockBar RUNTIME DESTINATION .)
+    elseif(UNIX AND NOT APPLE)
+        # ---------------- Deepin 20 / UOS 20 原生任务栏模块 + Linux 独立悬浮条 ----------------
+        set(DDE_DOCK_INCLUDE_DIR "" CACHE PATH "Path to dde-dock interface headers")
+        if(NOT DDE_DOCK_INCLUDE_DIR)
+            if(EXISTS "/usr/include/dde-dock/pluginsiteminterface.h")
+                set(DDE_DOCK_INCLUDE_DIR "/usr/include/dde-dock")
+            else()
+                set(DDE_DOCK_INCLUDE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/third_party/dde-dock")
+                message(STATUS "System /usr/include/dde-dock not found, using bundled Deepin 20 fallback headers: ${DDE_DOCK_INCLUDE_DIR}")
+            endif()
+        endif()
 
-    # 2. 独立桌面小工具与设置入口 (stock-deb)
-    add_executable(stock-deb
-        src/app/main.cpp
-    )
-    target_link_libraries(stock-deb PRIVATE
-        stock_ui
-        Qt5::Core
-        Qt5::Gui
-        Qt5::Widgets
-    )
+        set(DDE_DOCK_API_VERSION "" CACHE STRING "Override dde-dock plugin API version string (e.g. 1.2.3 or 1.1.1)")
+        if(NOT DDE_DOCK_API_VERSION)
+            if(EXISTS "${DDE_DOCK_INCLUDE_DIR}/constants.h")
+                file(READ "${DDE_DOCK_INCLUDE_DIR}/constants.h" _dock_constants_content)
+                string(REGEX MATCH "DOCK_PLUGIN_API_VERSION[ \t]+\"([^\"]+)\"" _api_match "${_dock_constants_content}")
+                if(CMAKE_MATCH_1)
+                    set(DDE_DOCK_API_VERSION "${CMAKE_MATCH_1}")
+                endif()
+            endif()
+        endif()
+        if(NOT DDE_DOCK_API_VERSION)
+            set(DDE_DOCK_API_VERSION "1.2.3")
+        endif()
+        message(STATUS "Using dde-dock headers: ${DDE_DOCK_INCLUDE_DIR} (API version: ${DDE_DOCK_API_VERSION})")
 
-    # 安装规则（标准 /usr 前缀）
-    install(TARGETS stock-deb-dock LIBRARY DESTINATION lib/dde-dock/plugins)
-    install(TARGETS stock-deb RUNTIME DESTINATION bin)
-    install(FILES packaging/stock-deb.desktop DESTINATION share/applications)
-    install(FILES packaging/stock-deb.svg DESTINATION share/icons/hicolor/scalable/apps)
+        configure_file(
+            ${CMAKE_CURRENT_SOURCE_DIR}/src/platform/deepin_dock/stockbar.json.in
+            ${CMAKE_CURRENT_BINARY_DIR}/dock_gen/stockbar.json
+            @ONLY
+        )
+        configure_file(
+            ${CMAKE_CURRENT_SOURCE_DIR}/src/platform/deepin_dock/StockDockPlugin.h.in
+            ${CMAKE_CURRENT_BINARY_DIR}/dock_gen/StockDockPlugin.h
+            COPYONLY
+        )
+
+        # 1. Deepin 20 / UOS 20 原生底部任务栏模块 (libstockbar-dock.so)
+        add_library(stockbar-dock SHARED
+            ${CMAKE_CURRENT_BINARY_DIR}/dock_gen/StockDockPlugin.h
+            src/platform/deepin_dock/StockDockPlugin.cpp
+        )
+        target_include_directories(stockbar-dock PRIVATE
+            ${CMAKE_CURRENT_BINARY_DIR}/dock_gen
+            ${CMAKE_CURRENT_SOURCE_DIR}/src
+            ${DDE_DOCK_INCLUDE_DIR}
+        )
+        target_link_libraries(stockbar-dock PRIVATE
+            stock_ui
+            Qt5::Core
+            Qt5::Gui
+            Qt5::Widgets
+        )
+
+        # 2. Linux 独立桌面悬浮条与设置入口 (stockbar)
+        add_executable(stockbar
+            src/platform/linux_app/main_linux.cpp
+        )
+        target_link_libraries(stockbar PRIVATE
+            stock_ui
+            Qt5::Core
+            Qt5::Gui
+            Qt5::Widgets
+        )
+
+        install(TARGETS stockbar-dock LIBRARY DESTINATION lib/dde-dock/plugins)
+        install(TARGETS stockbar RUNTIME DESTINATION bin)
+        install(FILES packaging/linux/stockbar.desktop DESTINATION share/applications)
+        install(FILES packaging/linux/stockbar.svg DESTINATION share/icons/hicolor/scalable/apps)
+    endif()
 endif()

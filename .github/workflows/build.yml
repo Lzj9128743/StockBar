@@ -1,4 +1,4 @@
-name: Build Deepin 20 Package (.deb)
+name: Build StockBar (Windows + Deepin 20 / Linux)
 
 on:
   push:
@@ -12,8 +12,8 @@ permissions:
   contents: write
 
 jobs:
-  build-deepin20-deb:
-    name: Build Deepin 20 / UOS 20 (glibc 2.28 / Qt5) .deb
+  build-linux-deepin20-deb:
+    name: Linux Deepin 20 / UOS 20 (.deb, glibc 2.28 / Qt5)
     runs-on: ubuntu-22.04
     container:
       image: debian:buster
@@ -39,10 +39,10 @@ jobs:
       - name: Determine version
         id: ver
         run: |
-          if [[ "${GITHUB_REF_TYPE}" == "tag" ]]; then
+          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
             echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
           else
-            echo "version=1.1.2" >> "$GITHUB_OUTPUT"
+            echo "version=1.2.0" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Build, test, and package .deb (amd64)
@@ -52,29 +52,22 @@ jobs:
           ARCH: amd64
         run: |
           set -o pipefail
-          chmod +x scripts/build_deb.sh scripts/install.sh scripts/uninstall.sh
-          if ! ./scripts/build_deb.sh 2>&1 | tee /tmp/deb_build.log; then
+          chmod +x scripts/linux/build_deb.sh scripts/linux/install.sh scripts/linux/uninstall.sh
+          if ! ./scripts/linux/build_deb.sh 2>&1 | tee /tmp/deb_build.log; then
             grep -E "error:|undefined reference|AutoMoc|fatal error|CMake Error|dpkg-deb:" /tmp/deb_build.log | head -n 20 | while IFS= read -r line; do
               echo "::error::$line"
             done
             exit 1
           fi
 
-      - name: Upload .deb artifact
+      - name: Upload Deepin 20 .deb artifact
         uses: actions/upload-artifact@v4
         with:
-          name: stock-deb-deepin20-amd64-deb
+          name: stockbar-deepin20-amd64-deb
           path: dist/*.deb
 
-      - name: Publish GitHub Release on tag
-        if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@v2
-        with:
-          files: dist/*.deb
-          generate_release_notes: true
-
-  verify-qt515-ubuntu:
-    name: Verify Qt 5.15 Build & Core Unit Tests
+  verify-linux-qt515:
+    name: Linux Qt 5.15 Build & Core Unit Tests
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
@@ -93,3 +86,92 @@ jobs:
             exit 1
           fi
           (cd build && ctest --output-on-failure)
+
+  build-windows-portable:
+    name: Windows 10/11 Portable (x64, standalone StockBar.exe)
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Qt 5.15.2 (MSVC 2019 x64)
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: '5.15.2'
+          arch: 'win64_msvc2019_64'
+
+      - name: Determine version
+        id: ver
+        shell: pwsh
+        run: |
+          if ($env:GITHUB_REF_TYPE -eq "tag") {
+            $v = $env:GITHUB_REF_NAME -replace '^v', ''
+            "version=$v" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          } else {
+            "version=1.2.0" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          }
+
+      - name: Configure, build, test, and package portable zip
+        shell: pwsh
+        run: |
+          $v = "${{ steps.ver.outputs.version }}"
+          cmake -S . -B build-win64 -G "Visual Studio 17 2022" -A x64 `
+            -DCMAKE_PREFIX_PATH="$env:Qt5_DIR" `
+            -DBUILD_QT_TARGETS=ON `
+            -DBUILD_TESTS=ON
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          cmake --build build-win64 --config Release --parallel 2>&1 | Tee-Object -FilePath build_win.log
+          if ($LASTEXITCODE -ne 0) {
+            Select-String -Path build_win.log -Pattern "error C|error LNK|fatal error" | Select-Object -First 20 | ForEach-Object {
+              Write-Output "::error::$($_.Line)"
+            }
+            exit 1
+          }
+
+          ctest --test-dir build-win64 -C Release --output-on-failure
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          $stage = "dist/StockBar_${v}_win64_portable"
+          New-Item -ItemType Directory -Force -Path $stage | Out-Null
+          Copy-Item "build-win64/Release/StockBar.exe" $stage -Force
+          Copy-Item "README.md" $stage -Force
+          windeployqt --release --no-translations --no-compiler-runtime --no-opengl-sw "$stage/StockBar.exe"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          foreach ($dll in @("vcruntime140.dll", "vcruntime140_1.dll", "msvcp140.dll")) {
+            $src = Join-Path $env:SystemRoot "System32\$dll"
+            if (Test-Path $src) { Copy-Item $src $stage -Force }
+          }
+
+          $zip = "dist/StockBar_${v}_win64_portable.zip"
+          Compress-Archive -Path "$stage/*" -DestinationPath $zip -Force
+          Get-Item $zip | Select-Object Name, @{n='SizeMB';e={[math]::Round($_.Length/1MB,2)}} | Format-Table -AutoSize
+
+      - name: Upload Windows portable zip artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: stockbar-win64-portable
+          path: dist/*.zip
+
+  release:
+    name: Publish Cross-Platform GitHub Release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [ build-linux-deepin20-deb, verify-linux-qt515, build-windows-portable ]
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Download Deepin 20 .deb
+        uses: actions/download-artifact@v4
+        with:
+          name: stockbar-deepin20-amd64-deb
+          path: release-assets
+
+      - name: Download Windows portable zip
+        uses: actions/download-artifact@v4
+        with:
+          name: stockbar-win64-portable
+          path: release-assets
+
+      - name: Publish Release with Windows & Deepin packages
+        uses: softprops/action-gh-release@v2
+        with:
+          files: release-assets/*
+          generate_release_notes: true

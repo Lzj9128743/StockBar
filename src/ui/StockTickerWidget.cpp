@@ -325,8 +325,16 @@ void StockTickerWidget::RefreshNow() {
     update();
 }
 
+void StockTickerWidget::SetDarkThemeOverride(std::optional<bool> dark_mode) {
+    if (dark_theme_override_ != dark_mode) {
+        dark_theme_override_ = dark_mode;
+        update();
+    }
+}
+
 bool StockTickerWidget::IsDarkTheme() const {
     if (preview_mode_) return preview_dark_mode_;
+    if (dark_theme_override_.has_value()) return *dark_theme_override_;
     // 在 Deepin 20 dde-dock 中，深色任务栏下 WindowText 偏浅（亮度 > 128），浅色任务栏下偏深
     QColor fg = palette().color(QPalette::WindowText);
     if (fg.isValid()) {
