@@ -286,19 +286,19 @@ std::string DefaultConfigPath() {
 #ifdef _WIN32
     const char* appdata = std::getenv("APPDATA");
     if (appdata && *appdata) {
-        return std::string(appdata) + "\\stock-deepin\\config.json";
+        return std::string(appdata) + "\\stock-deb\\config.json";
     }
-    return "stock-deepin.json";
+    return "stock-deb.json";
 #else
     const char* xdg = std::getenv("XDG_CONFIG_HOME");
     if (xdg && *xdg) {
-        return std::string(xdg) + "/stock-deepin/config.json";
+        return std::string(xdg) + "/stock-deb/config.json";
     }
     const char* home = std::getenv("HOME");
     if (home && *home) {
-        return std::string(home) + "/.config/stock-deepin/config.json";
+        return std::string(home) + "/.config/stock-deb/config.json";
     }
-    return "/tmp/stock-deepin-config.json";
+    return "/tmp/stock-deb-config.json";
 #endif
 }
 

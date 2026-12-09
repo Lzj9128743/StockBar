@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.13)
-project(stock-deepin VERSION 1.1.1 LANGUAGES CXX)
+project(Stock-deb VERSION 1.1.2 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -95,8 +95,8 @@ if(BUILD_QT_TARGETS)
     message(STATUS "Using dde-dock headers: ${DDE_DOCK_INCLUDE_DIR} (API version: ${DDE_DOCK_API_VERSION})")
 
     configure_file(
-        ${CMAKE_CURRENT_SOURCE_DIR}/src/dock/stock-deepin.json.in
-        ${CMAKE_CURRENT_BINARY_DIR}/dock_gen/stock-deepin.json
+        ${CMAKE_CURRENT_SOURCE_DIR}/src/dock/stock-deb.json.in
+        ${CMAKE_CURRENT_BINARY_DIR}/dock_gen/stock-deb.json
         @ONLY
     )
     configure_file(
@@ -124,28 +124,28 @@ if(BUILD_QT_TARGETS)
         Qt5::Widgets
     )
 
-    # 1. Deepin 20 / UOS 20 原生底部任务栏模块 (libstock-deepin-dock.so)
-    add_library(stock-deepin-dock SHARED
+    # 1. Deepin 20 / UOS 20 原生底部任务栏模块 (libstock-deb-dock.so)
+    add_library(stock-deb-dock SHARED
         ${CMAKE_CURRENT_BINARY_DIR}/dock_gen/StockDockPlugin.h
         src/dock/StockDockPlugin.cpp
     )
-    target_include_directories(stock-deepin-dock PRIVATE
+    target_include_directories(stock-deb-dock PRIVATE
         ${CMAKE_CURRENT_BINARY_DIR}/dock_gen
         ${CMAKE_CURRENT_SOURCE_DIR}/src
         ${DDE_DOCK_INCLUDE_DIR}
     )
-    target_link_libraries(stock-deepin-dock PRIVATE
+    target_link_libraries(stock-deb-dock PRIVATE
         stock_ui
         Qt5::Core
         Qt5::Gui
         Qt5::Widgets
     )
 
-    # 2. 独立桌面小工具与设置入口 (stock-deepin)
-    add_executable(stock-deepin
+    # 2. 独立桌面小工具与设置入口 (stock-deb)
+    add_executable(stock-deb
         src/app/main.cpp
     )
-    target_link_libraries(stock-deepin PRIVATE
+    target_link_libraries(stock-deb PRIVATE
         stock_ui
         Qt5::Core
         Qt5::Gui
@@ -153,8 +153,8 @@ if(BUILD_QT_TARGETS)
     )
 
     # 安装规则（标准 /usr 前缀）
-    install(TARGETS stock-deepin-dock LIBRARY DESTINATION lib/dde-dock/plugins)
-    install(TARGETS stock-deepin RUNTIME DESTINATION bin)
-    install(FILES packaging/stock-deepin.desktop DESTINATION share/applications)
-    install(FILES packaging/stock-deepin.svg DESTINATION share/icons/hicolor/scalable/apps)
+    install(TARGETS stock-deb-dock LIBRARY DESTINATION lib/dde-dock/plugins)
+    install(TARGETS stock-deb RUNTIME DESTINATION bin)
+    install(FILES packaging/stock-deb.desktop DESTINATION share/applications)
+    install(FILES packaging/stock-deb.svg DESTINATION share/icons/hicolor/scalable/apps)
 endif()

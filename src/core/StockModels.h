@@ -187,7 +187,7 @@ bool ShouldDisplayAlerts(RefreshSchedule schedule, bool is_ashare_trading_time);
 bool ParseHexColor(const std::string& hex, uint32_t& out_rgb);
 std::string FormatHexColor(uint32_t rgb);
 
-// 获取默认配置文件路径（Linux: ~/.config/stock-deepin/config.json）
+// 获取默认配置文件路径（Linux: ~/.config/stock-deb/config.json）
 std::string DefaultConfigPath();
 
 } // namespace stockdeepin

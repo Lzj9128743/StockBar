@@ -1,4 +1,4 @@
-# 全球实时股票行情 Deepin 任务栏版 (`stock-deepin`)
+# 全球实时股票行情 Deepin 任务栏版 (`Stock-deb`)
 
 专为 **Deepin 20 / 统信 UOS 20（x86_64）** 打造的**独立、轻量、极简**全球股票与指数实时监测小工具。
 
@@ -10,7 +10,7 @@
 
 - **原生嵌入 Deepin 20 / UOS 20 底部任务栏（同时附带独立悬浮条）**：
   - 安装 `.deb` 或运行一键脚本后直接常驻底部任务栏，支持高效模式/时尚模式、深浅色主题自动适配、系统强调色跟随、鼠标拖拽调序、任务栏右键菜单快速开关。
-  - 同时提供独立可执行工具 `stock-deepin`：可直接启动**独立底部悬浮盯盘条**，或通过 `stock-deepin --settings`（以及应用启动器图标）打开设置中心，保存后任务栏实时热加载生效。
+  - 同时提供独立可执行工具 `stock-deb`：可直接启动**独立底部悬浮盯盘条**，或通过 `stock-deb --settings`（以及应用启动器图标）打开设置中心，保存后任务栏实时热加载生效。
 - **全市场覆盖**：支持 **A股、港股、美股** 及 **全球主流指数**（上证、恒生、纳斯达克、日经225、韩国KOSPI、台湾加权、德国DAX、富时100等），主源东方财富单次批量拉取 + 腾讯财经自动降级兜底。
 - **最小空间、最高信息密度（全列表防截断零抖动）**：
   - 原样保留接口原始价格小数精度，按全自选列表三列最大宽度单调锁存槽位宽度（不截断、实时跳价零抖动）。
@@ -41,11 +41,23 @@
 
 ## 安装方法（Deepin 20 / 统信 UOS 20 x86_64）
 
-### 方式一：源码一键编译安装（最推荐，自动匹配本机 Qt 与 dde-dock 接口版本）
+### 方式一：直接下载安装 `.deb` 包（最快捷）
 
-将本仓库复制到 Deepin 20 / UOS 20 机器后，在项目根目录执行：
+前往 [GitHub Releases](https://github.com/Lzj9128743/Stock-deb/releases/latest) 下载最新的 `stock-deb_<版本>_amd64.deb`，然后双击安装或在终端执行：
 
 ```bash
+sudo apt install ./stock-deb_1.1.2_amd64.deb
+```
+
+> **提示**：预编译 `.deb` 默认按 Deepin 20 主流的 `dde-dock` API `1.2.3` 打包；若部分早期 UOS 20 系统的 `dde-dock` 接口版本号不同（例如 `1.1.1` / `1.2` / `1.2.1`），请直接使用下方方式二在本机一键编译安装，脚本会自动读取本机精确版本。
+
+### 方式二：源码一键编译安装（自动匹配本机 Qt 与 dde-dock 接口版本）
+
+在 Deepin 20 / UOS 20 终端执行：
+
+```bash
+git clone https://github.com/Lzj9128743/Stock-deb.git
+cd Stock-deb
 chmod +x scripts/install.sh scripts/uninstall.sh scripts/build_deb.sh
 ./scripts/install.sh
 ```
@@ -54,44 +66,38 @@ chmod +x scripts/install.sh scripts/uninstall.sh scripts/build_deb.sh
 1. 安装编译依赖（`build-essential cmake pkg-config libcurl4-openssl-dev qtbase5-dev dde-dock-dev`）。
 2. 自动读取本机 `/usr/include/dde-dock/constants.h` 中的 `DOCK_PLUGIN_API_VERSION` 生成精准匹配的插件元数据。
 3. 编译核心库、任务栏模块与独立小工具，并运行核心单元测试。
-4. 安装到 `/usr/lib/dde-dock/plugins/libstock-deepin-dock.so` 与 `/usr/bin/stock-deepin`，自动刷新底部任务栏。
+4. 安装到 `/usr/lib/dde-dock/plugins/libstock-deb-dock.so` 与 `/usr/bin/stock-deb`，自动刷新底部任务栏。
 
 如需卸载：
 ```bash
 ./scripts/uninstall.sh
 ```
 
-### 方式二：安装 `.deb` 包（支持本地构建或 GitHub Actions 自动打包）
-
-在 Deepin 20 上本地构建 `.deb`：
+如需在本机自行打包 `.deb`（可选传入 `CMAKE_EXTRA_ARGS="-DDDE_DOCK_API_VERSION=1.1.1"`）：
 ```bash
 ./scripts/build_deb.sh
-sudo apt install ./dist/stock-deepin_1.1.1_amd64.deb
+sudo apt install ./dist/stock-deb_1.1.2_amd64.deb
 ```
-
-或者将本仓库推送至 GitHub 后，通过 **GitHub Actions**（`.github/workflows/build.yml`）在 `debian:buster`（glibc 2.28 / Qt5）容器中自动构建并下载 `stock-deepin-deepin20-amd64-deb` 安装包（打 `v*` 标签还会自动发布到 GitHub Releases）。
-
-> **提示**：如遇到部分 UOS 20 早期版本 `dde-dock` 的 API 版本号与默认 `1.2.3` 不同（例如 `1.1.1` / `1.2` / `1.2.1`），使用方式一在目标机直接运行 `./scripts/install.sh` 会自动探测并匹配本机精确版本；或在构建 `.deb` 时传入 `CMAKE_EXTRA_ARGS="-DDDE_DOCK_API_VERSION=1.1.1"`。
 
 ---
 
 ## 配置文件位置
 
-默认保存在：`~/.config/stock-deepin/config.json`（与 Windows 版 `TrafficMonitorStock.json` 字段结构完全兼容，可直接迁移复用）。
+默认保存在：`~/.config/stock-deb/config.json`（与 Windows 版 `TrafficMonitorStock.json` 字段结构完全兼容，可直接迁移复用）。
 
 ---
 
 ## 目录结构
 
 ```text
-stock-deepin/
+Stock-deb/
 ├── src/
 │   ├── core/       # 跨平台纯 C++17 核心引擎（行情拉取/基线插值/预警/滚动/配置）
 │   ├── ui/         # 纯 Qt5 任务栏自绘控件、悬停富文本卡片、设置中心
 │   ├── dock/       # Deepin 20 / UOS 20 dde-dock 任务栏原生模块
-│   └── app/        # stock-deepin 独立底部悬浮条 & --settings 入口
+│   └── app/        # stock-deb 独立底部悬浮条 & --settings 入口
 ├── third_party/    # nlohmann/json 与 Deepin 20 dde-dock 兜底接口头文件
-├── packaging/      # .desktop 桌面启动器与矢量图标
+├── packaging/      # stock-deb.desktop 桌面启动器与矢量图标
 ├── scripts/        # install.sh / uninstall.sh / build_deb.sh
 ├── tests/          # 核心引擎单元测试与实网冒烟校验 (--live)
 └── .github/workflows/build.yml

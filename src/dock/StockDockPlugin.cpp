@@ -11,7 +11,7 @@ namespace stockdeepin {
 
 namespace {
 
-constexpr const char* kPluginKey = "stock-deepin";
+constexpr const char* kPluginKey = "stock-deb";
 constexpr const char* kPluginStateKey = "enable";
 
 } // namespace
