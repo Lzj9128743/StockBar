@@ -230,8 +230,8 @@ RenderSnapshot StockService::GetRenderSnapshot() const {
     const size_t start = (rotation_index_ < n) ? rotation_index_ : 0;
     snap.page_index = start;
 
-    const size_t slots = (config_.display_mode == DisplayMode::DoubleLineDual) ? 2 : 1;
-    const size_t count = std::min(slots, n);
+    const size_t visible_slots = (config_.display_mode == DisplayMode::DoubleLineDual) ? 2 : 1;
+    const size_t count = std::min(visible_slots, n);
     for (size_t i = 0; i < count; ++i) {
         snap.visible_items.push_back(entries[(start + i) % n]);
     }

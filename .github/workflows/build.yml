@@ -46,6 +46,7 @@ jobs:
           fi
 
       - name: Build, test, and package .deb (amd64)
+        shell: bash
         env:
           VERSION: ${{ steps.ver.outputs.version }}
           ARCH: amd64

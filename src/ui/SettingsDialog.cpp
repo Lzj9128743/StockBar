@@ -725,8 +725,8 @@ void SettingsDialog::UpdatePreview() {
     }
 
     snap.total_count = snap.all_entries.size();
-    const size_t slots = (snap.display_mode == DisplayMode::DoubleLineDual) ? 2 : 1;
-    for (size_t i = 0; i < std::min(slots, snap.all_entries.size()); ++i) {
+    const size_t visible_slots = (snap.display_mode == DisplayMode::DoubleLineDual) ? 2 : 1;
+    for (size_t i = 0; i < std::min(visible_slots, snap.all_entries.size()); ++i) {
         snap.visible_items.push_back(snap.all_entries[i]);
     }
     snap.any_active_alert = preview_mock_alert_;
