@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.13)
-project(StockBar VERSION 1.2.0 LANGUAGES CXX)
+project(StockBar VERSION 1.3.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -24,6 +24,8 @@ set(CORE_SOURCES
     src/core/QuoteProvider.cpp
     src/core/AlertEngine.cpp
     src/core/StockService.cpp
+    src/core/Sha256.cpp
+    src/core/UpdateManager.cpp
 )
 
 add_library(stock_core STATIC ${CORE_SOURCES})
@@ -71,6 +73,8 @@ if(BUILD_QT_TARGETS)
         src/ui/StockTooltipWidget.cpp
         src/ui/SettingsDialog.h
         src/ui/SettingsDialog.cpp
+        src/ui/UpdateDialog.h
+        src/ui/UpdateDialog.cpp
     )
     target_include_directories(stock_ui PUBLIC
         ${CMAKE_CURRENT_SOURCE_DIR}/src

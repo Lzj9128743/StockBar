@@ -27,6 +27,11 @@ public:
     // 外部覆盖深/浅色主题（Windows 任务栏由 SystemUsesLightTheme 决定，Linux 留空自动跟随系统调色板）
     void SetDarkThemeOverride(std::optional<bool> dark_mode);
 
+    // 设置任务栏方向（横向：左右三列；竖向：左右侧任务栏专属上下三行堆叠卡片）
+    void SetOrientation(Qt::Orientation orientation);
+    Qt::Orientation Orientation() const { return orientation_; }
+    void SetVerticalWidth(int width_px);
+
     // 当前是否检测到深色任务栏主题
     bool IsDarkTheme() const;
 
@@ -45,6 +50,7 @@ protected:
     void mouseDoubleClickEvent(QMouseEvent* event) override;
     void enterEvent(QEvent* event) override;
     void leaveEvent(QEvent* event) override;
+    void resizeEvent(QResizeEvent* event) override;
     void changeEvent(QEvent* event) override;
 
 private slots:
@@ -53,7 +59,10 @@ private slots:
 
 private:
     QFont ComputeRenderFont(int height_px, DisplayMode mode) const;
+    QFont ComputeVerticalFont(int width_px) const;
     int ComputeRequiredWidth(const RenderSnapshot& snap, const QFont& render_font) const;
+    int ComputeRequiredVerticalHeight(const RenderSnapshot& snap, int width_px) const;
+    void PaintVertical(QPainter& p, int w, int h, const RenderSnapshot& snap, bool dark_mode, bool flash_now);
     void SyncSystemThemeColor();
 
     StockService* service_ = nullptr;
@@ -66,9 +75,13 @@ private:
     bool preview_flash_highlight_ = false;
     std::optional<bool> dark_theme_override_;
 
+    Qt::Orientation orientation_ = Qt::Horizontal;
+    int vertical_width_px_ = 56;
+
     bool flash_highlight_ = false;
     mutable uint64_t cached_width_ver_ = 0;
     mutable int cached_width_px_ = 168;
+    mutable int cached_vert_height_px_ = 96;
 };
 
 } // namespace stockdeepin

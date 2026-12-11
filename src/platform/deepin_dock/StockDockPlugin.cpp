@@ -58,6 +58,7 @@ void StockDockPlugin::LoadPlugin() {
 
     ticker_widget_.reset(new StockTickerWidget(&service_));
     tooltip_widget_.reset(new StockTooltipWidget(&service_));
+    SyncOrientationFromDock();
 
     connect(ticker_widget_.data(), &StockTickerWidget::settingsRequested,
             this, &StockDockPlugin::OpenSettingsDialog);
@@ -71,6 +72,12 @@ void StockDockPlugin::LoadPlugin() {
     if (m_proxyInter) {
         m_proxyInter->itemAdded(this, pluginName());
     }
+
+    QTimer::singleShot(15000, this, [this]() {
+        if (loaded_ && ticker_widget_) {
+            UpdateDialog::CheckSilentlyAsync(&service_, ticker_widget_.data());
+        }
+    });
 }
 
 void StockDockPlugin::UnloadPlugin() {
@@ -78,6 +85,9 @@ void StockDockPlugin::UnloadPlugin() {
     loaded_ = false;
     if (settings_dialog_) {
         settings_dialog_->close();
+    }
+    if (update_dialog_) {
+        update_dialog_->close();
     }
     if (m_proxyInter) {
         m_proxyInter->itemRemoved(this, pluginName());
@@ -148,6 +158,7 @@ const QString StockDockPlugin::itemContextMenu(const QString& /*itemKey*/) {
     push_item("toggle_ashare", cfg.refresh_schedule == RefreshSchedule::AShareMarketOnly
                                    ? QStringLiteral("✓ 仅A股开盘期间刷新")
                                    : QStringLiteral("仅A股开盘期间刷新"));
+    push_item("check_update", QStringLiteral("检查更新..."));
 
     QMap<QString, QVariant> menu;
     menu["items"] = items;
@@ -174,6 +185,10 @@ void StockDockPlugin::invokedMenuItem(const QString& /*itemKey*/, const QString&
         service_.AcknowledgeAlerts();
     } else if (menuId == "toggle_ashare") {
         service_.ToggleRefreshSchedule();
+    } else if (menuId == "check_update") {
+        saving_internal_ = false;
+        OpenUpdateDialog();
+        return;
     }
     saving_internal_ = false;
 
@@ -210,15 +225,30 @@ void StockDockPlugin::pluginStateSwitched() {
     }
 }
 
+void StockDockPlugin::SyncOrientationFromDock() {
+    if (!ticker_widget_) return;
+    const Dock::Position pos = position();
+    const bool vertical = (pos == Dock::Left || pos == Dock::Right);
+    ticker_widget_->SetOrientation(vertical ? Qt::Vertical : Qt::Horizontal);
+}
+
 void StockDockPlugin::displayModeChanged(const Dock::DisplayMode /*displayMode*/) {
+    SyncOrientationFromDock();
     if (ticker_widget_) {
         ticker_widget_->RefreshNow();
+    }
+    if (m_proxyInter && loaded_) {
+        m_proxyInter->itemUpdate(this, pluginName());
     }
 }
 
 void StockDockPlugin::positionChanged(const Dock::Position /*position*/) {
+    SyncOrientationFromDock();
     if (ticker_widget_) {
         ticker_widget_->RefreshNow();
+    }
+    if (m_proxyInter && loaded_) {
+        m_proxyInter->itemUpdate(this, pluginName());
     }
 }
 
@@ -231,7 +261,7 @@ void StockDockPlugin::OpenSettingsDialog() {
     }
 
     // 使用非阻塞窗口而非 modal exec()，避免设置窗口打开期间冻结整个 Deepin 任务栏
-    auto* dlg = new SettingsDialog(service_.GetConfig(), service_.GetAllDisplayQuotes(), nullptr);
+    auto* dlg = new SettingsDialog(service_.GetConfig(), service_.GetAllDisplayQuotes(), nullptr, &service_);
     dlg->setAttribute(Qt::WA_DeleteOnClose, true);
     settings_dialog_ = dlg;
 
@@ -245,6 +275,21 @@ void StockDockPlugin::OpenSettingsDialog() {
         }
     });
 
+    dlg->show();
+    dlg->raise();
+    dlg->activateWindow();
+}
+
+void StockDockPlugin::OpenUpdateDialog() {
+    if (update_dialog_) {
+        update_dialog_->show();
+        update_dialog_->raise();
+        update_dialog_->activateWindow();
+        return;
+    }
+    auto* dlg = new UpdateDialog(&service_, std::nullopt, nullptr);
+    dlg->setAttribute(Qt::WA_DeleteOnClose, true);
+    update_dialog_ = dlg;
     dlg->show();
     dlg->raise();
     dlg->activateWindow();

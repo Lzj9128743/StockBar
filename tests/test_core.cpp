@@ -1,7 +1,9 @@
 #include "core/AlertEngine.h"
 #include "core/ConfigManager.h"
 #include "core/QuoteProvider.h"
+#include "core/Sha256.h"
 #include "core/StockService.h"
+#include "core/UpdateManager.h"
 
 #include <chrono>
 #include <cmath>
@@ -126,6 +128,11 @@ void TestConfigRoundTrip() {
     cfg.win_floating_mode = true;
     cfg.win_dock_left = true;
     cfg.win_offset_x = -40;
+    cfg.auto_check_update = false;
+    cfg.skipped_version = "1.3.5";
+    cfg.update_mirror_prefix = "https://gh-proxy.com/";
+    cfg.update_etag = "W/\"abc123\"";
+    cfg.last_update_check_sec = 1796000000;
     cfg.watchlist[0].show_volume_row = true;
     cfg.watchlist[0].alert.price_high = 4000.0;
     cfg.watchlist[0].alert.change_pct_low = -2.5;
@@ -143,6 +150,11 @@ void TestConfigRoundTrip() {
     CHECK(loaded.win_floating_mode == true, "win_floating_mode preserved");
     CHECK(loaded.win_dock_left == true, "win_dock_left preserved");
     CHECK(loaded.win_offset_x == -40, "win_offset_x preserved");
+    CHECK(loaded.auto_check_update == false, "auto_check_update preserved");
+    CHECK(loaded.skipped_version == "1.3.5", "skipped_version preserved");
+    CHECK(loaded.update_mirror_prefix == "https://gh-proxy.com/", "update_mirror_prefix preserved");
+    CHECK(loaded.update_etag == "W/\"abc123\"", "update_etag preserved");
+    CHECK(loaded.last_update_check_sec == 1796000000, "last_update_check_sec preserved");
 
     uint32_t rgb = 0;
     CHECK(ParseHexColor("#60B8FF", rgb) && FormatHexColor(rgb) == "#60B8FF", "Hex RGB roundtrip");
@@ -253,6 +265,52 @@ void TestVolumeBaselineAndInterpolation() {
     CHECK(!snap.visible_items[0].is_volume_row && snap.visible_items[1].is_volume_row, "Step 1: 上证(价), 上证额(量)");
 }
 
+void TestSha256AndUpdateManager() {
+    // FIPS 180-4 标准 SHA-256 测试向量
+    CHECK(Sha256::Hex("") == "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855", "SHA256 empty string");
+    CHECK(Sha256::Hex("abc") == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", "SHA256 abc");
+
+    // 语义化版本对比
+    CHECK(UpdateManager::CompareSemVer("v1.3.0", "1.2.9") > 0, "1.3.0 > 1.2.9");
+    CHECK(UpdateManager::CompareSemVer("1.2.10", "1.2.2") > 0, "1.2.10 > 1.2.2 numeric compare");
+    CHECK(UpdateManager::CompareSemVer("v1.3.0", "1.3.0") == 0, "v1.3.0 == 1.3.0");
+    CHECK(UpdateManager::CompareSemVer("1.2.0", "v1.3.0") < 0, "1.2.0 < v1.3.0");
+
+    // 镜像前缀拼接
+    CHECK(UpdateManager::ApplyDownloadMirror("https://github.com/a/b.zip", "") == "https://github.com/a/b.zip", "No mirror");
+    CHECK(UpdateManager::ApplyDownloadMirror("https://github.com/a/b.zip", "https://gh-proxy.com") ==
+          "https://gh-proxy.com/https://github.com/a/b.zip", "Mirror adds trailing slash");
+
+    // GitHub Release JSON 解析与平台资产匹配
+    const std::string rel_json = R"({
+        "tag_name": "v1.4.0",
+        "html_url": "https://github.com/Lzj9128743/StockBar/releases/tag/v1.4.0",
+        "body": "## What's New\n- Vertical taskbar\n- Auto update",
+        "assets": [
+            {"name": "stockbar_1.4.0_amd64.deb", "size": 320000, "browser_download_url": "https://example.com/stockbar_1.4.0_amd64.deb"},
+            {"name": "StockBar_1.4.0_win64_portable.zip", "size": 13500000, "browser_download_url": "https://example.com/StockBar_1.4.0_win64_portable.zip"},
+            {"name": "SHA256SUMS.txt", "size": 200, "browser_download_url": "https://example.com/SHA256SUMS.txt"}
+        ]
+    })";
+    ReleaseInfo win_rel;
+    CHECK(UpdateManager::ParseGitHubReleaseJson(rel_json, "_win64_portable.zip", win_rel), "Parse Windows release");
+    CHECK(win_rel.version == "1.4.0" && win_rel.asset_name == "StockBar_1.4.0_win64_portable.zip", "Win asset matched");
+    CHECK(win_rel.sha256_url == "https://example.com/SHA256SUMS.txt", "SHA256SUMS url extracted");
+
+    ReleaseInfo deb_rel;
+    CHECK(UpdateManager::ParseGitHubReleaseJson(rel_json, "_amd64.deb", deb_rel), "Parse Linux deb release");
+    CHECK(deb_rel.asset_name == "stockbar_1.4.0_amd64.deb", "Linux deb asset matched");
+
+    // SHA256SUMS.txt 解析
+    const std::string sums =
+        "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad  StockBar_1.4.0_win64_portable.zip\n"
+        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 *./stockbar_1.4.0_amd64.deb\n";
+    CHECK(UpdateManager::ParseSha256Sums(sums, "StockBar_1.4.0_win64_portable.zip") ==
+          "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", "Parse win sha256");
+    CHECK(UpdateManager::ParseSha256Sums(sums, "stockbar_1.4.0_amd64.deb") ==
+          "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855", "Parse deb sha256 with *./ prefix");
+}
+
 void RunLiveSmokeTest() {
     std::cout << "=== Running Live Market Smoke Test ===\n";
     std::vector<WatchItem> wl = {
@@ -298,6 +356,7 @@ int main(int argc, char* argv[]) {
     TestRotationDoubleAndSingleLine();
     TestAShareTradingSchedule();
     TestVolumeBaselineAndInterpolation();
+    TestSha256AndUpdateManager();
 
     if (live) {
         RunLiveSmokeTest();

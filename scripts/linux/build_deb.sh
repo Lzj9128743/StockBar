@@ -4,7 +4,7 @@ set -euo pipefail
 # 在 Linux (Deepin 20 / Debian / Ubuntu) 环境下构建 StockBar (stockbar) .deb 安装包
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT_DIR="$(cd "${SCRIPT_DIR}/../.." && pwd)"
-VERSION="${VERSION:-1.2.0}"
+VERSION="${VERSION:-1.3.0}"
 ARCH="${ARCH:-$(dpkg --print-architecture 2>/dev/null || echo amd64)}"
 BUILD_DIR="${ROOT_DIR}/build-deb"
 PKG_ROOT="${BUILD_DIR}/pkgroot"

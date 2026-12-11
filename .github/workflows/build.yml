@@ -42,7 +42,7 @@ jobs:
           if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
             echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
           else
-            echo "version=1.2.0" >> "$GITHUB_OUTPUT"
+            echo "version=1.3.0" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Build, test, and package .deb (amd64)
@@ -107,7 +107,7 @@ jobs:
             $v = $env:GITHUB_REF_NAME -replace '^v', ''
             "version=$v" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
           } else {
-            "version=1.2.0" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+            "version=1.3.0" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
           }
 
       - name: Configure, build, test, and package portable zip
@@ -169,6 +169,12 @@ jobs:
         with:
           name: stockbar-win64-portable
           path: release-assets
+
+      - name: Generate SHA256SUMS.txt
+        run: |
+          cd release-assets
+          sha256sum *.deb *.zip > SHA256SUMS.txt
+          cat SHA256SUMS.txt
 
       - name: Publish Release with Windows & Deepin packages
         uses: softprops/action-gh-release@v2

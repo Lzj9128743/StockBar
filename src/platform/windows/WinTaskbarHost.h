@@ -4,6 +4,7 @@
 #include "ui/SettingsDialog.h"
 #include "ui/StockTickerWidget.h"
 #include "ui/StockTooltipWidget.h"
+#include "ui/UpdateDialog.h"
 
 #include <QIcon>
 #include <QPointer>
@@ -23,6 +24,7 @@ public:
     ~WinTaskbarHost() override;
 
     void OpenSettingsDialog();
+    void OpenUpdateDialog();
 
 protected:
     void paintEvent(QPaintEvent* event) override;
@@ -37,10 +39,12 @@ private slots:
     void OnTrayActivated(QSystemTrayIcon::ActivationReason reason);
 
 private:
+    enum class TaskbarEdge { Bottom, Top, Left, Right };
+
     void ApplyNoActivateStyle();
     void SyncThemeAndAccent();
     void SyncTaskbarLayout();
-    void ReserveWin10TaskListSpace(HWND rebar_hwnd, HWND task_list_hwnd, int reserve_px);
+    void ReserveWin10TaskListSpace(HWND rebar_hwnd, HWND task_list_hwnd, int reserve_px, bool horizontal);
     void RestoreWin10TaskListSpace();
     void PlaceFloatingNearBottomRight();
     void ShowTooltipSmart();
@@ -52,6 +56,7 @@ private:
     StockTickerWidget* ticker_ = nullptr;
     StockTooltipWidget* tooltip_ = nullptr;
     QPointer<SettingsDialog> settings_dialog_;
+    QPointer<UpdateDialog> update_dialog_;
     QSystemTrayIcon* tray_icon_ = nullptr;
 
     QTimer sync_timer_;
@@ -65,10 +70,12 @@ private:
     bool floating_placed_ = false;
     bool last_floating_mode_ = false;
     bool hidden_by_fullscreen_ = false;
+    TaskbarEdge taskbar_edge_ = TaskbarEdge::Bottom;
 
-    // Windows 10 任务栏图标区让位追踪（退出或切换悬浮时无损恢复）
+    // Windows 10 任务栏图标区让位追踪（退出或切换方向/悬浮时无损恢复）
     HWND win10_reserved_tasklist_ = nullptr;
     int win10_reserved_px_ = 0;
+    bool win10_reserved_horizontal_ = true;
 };
 
 } // namespace stockdeepin

@@ -4,6 +4,7 @@
 #include "ui/SettingsDialog.h"
 #include "ui/StockTickerWidget.h"
 #include "ui/StockTooltipWidget.h"
+#include "ui/UpdateDialog.h"
 
 #include <QWidget>
 #include <pluginsiteminterface.h>
@@ -49,17 +50,20 @@ public:
 
 private slots:
     void OpenSettingsDialog();
+    void OpenUpdateDialog();
     void OnConfigFileChanged();
 
 private:
     void LoadPlugin();
     void UnloadPlugin();
     void SetupConfigWatcher();
+    void SyncOrientationFromDock();
 
     StockService service_;
     QScopedPointer<StockTickerWidget> ticker_widget_;
     QScopedPointer<StockTooltipWidget> tooltip_widget_;
     QPointer<SettingsDialog> settings_dialog_;
+    QPointer<UpdateDialog> update_dialog_;
     QFileSystemWatcher config_watcher_;
     QTimer reload_debounce_timer_;
     bool loaded_ = false;

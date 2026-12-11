@@ -1,4 +1,6 @@
 #include "SettingsDialog.h"
+#include "UpdateDialog.h"
+#include "core/AppVersion.h"
 #include "core/ConfigManager.h"
 #include "core/QuoteProvider.h"
 
@@ -48,8 +50,9 @@ void StepOptionalLineEdit(QLineEdit* edit, double delta, double default_start) {
 SettingsDialog::SettingsDialog(
     const PluginConfig& initial_config,
     const std::vector<DisplayQuote>& live_quotes,
-    QWidget* parent)
-    : QDialog(parent), config_(initial_config) {
+    QWidget* parent,
+    StockService* service_for_update)
+    : QDialog(parent), config_(initial_config), service_for_update_(service_for_update) {
     ConfigManager::ClampConfig(config_);
     for (const auto& dq : live_quotes) {
         live_quotes_[dq.quote.secid] = dq.quote;
@@ -393,6 +396,10 @@ void SettingsDialog::BuildUi() {
     connect(chk_show_scrollbar_, &QCheckBox::toggled, this, &SettingsDialog::OnGlobalSettingEdited);
     gl_form->addRow(QString(), chk_show_scrollbar_);
 
+    chk_auto_check_update_ = new QCheckBox(QStringLiteral("启动后自动向 GitHub 检查新版本（24小时限频）"), global_card);
+    connect(chk_auto_check_update_, &QCheckBox::toggled, this, &SettingsDialog::OnGlobalSettingEdited);
+    gl_form->addRow(QString(), chk_auto_check_update_);
+
     // 滚动条自定义颜色行
     auto* col_row = new QWidget(global_card);
     auto* col_lay = new QHBoxLayout(col_row);
@@ -435,6 +442,12 @@ void SettingsDialog::BuildUi() {
     auto* foot = new QHBoxLayout();
     auto* btn_reset = new QPushButton(QStringLiteral("恢复默认清单"), this);
     connect(btn_reset, &QPushButton::clicked, this, &SettingsDialog::OnResetDefaultClicked);
+    auto* btn_check_upd = new QPushButton(QStringLiteral("检查更新 (v%1)").arg(QString::fromLatin1(kAppVersion)), this);
+    connect(btn_check_upd, &QPushButton::clicked, this, [this]() {
+        auto* dlg = new UpdateDialog(service_for_update_, std::nullopt, this);
+        dlg->setAttribute(Qt::WA_DeleteOnClose, true);
+        dlg->show();
+    });
     auto* btn_cancel = new QPushButton(QStringLiteral("取消"), this);
     connect(btn_cancel, &QPushButton::clicked, this, &QDialog::reject);
     auto* btn_save = new QPushButton(QStringLiteral("保存并生效"), this);
@@ -448,6 +461,7 @@ void SettingsDialog::BuildUi() {
     });
 
     foot->addWidget(btn_reset);
+    foot->addWidget(btn_check_upd);
     foot->addStretch();
     foot->addWidget(btn_cancel);
     foot->addWidget(btn_save);
@@ -630,6 +644,7 @@ void SettingsDialog::LoadGlobalSettingsToUi() {
     chk_alert_flash_->setChecked(config_.alert_flash_enabled);
     chk_compact_pct_->setChecked(config_.compact_percent);
     chk_show_scrollbar_->setChecked(config_.show_scroll_bar);
+    chk_auto_check_update_->setChecked(config_.auto_check_update);
     UpdateScrollColorButtons();
     syncing_ui_ = false;
 }
@@ -930,6 +945,7 @@ void SettingsDialog::OnGlobalSettingEdited() {
     config_.alert_flash_enabled = chk_alert_flash_->isChecked();
     config_.compact_percent = chk_compact_pct_->isChecked();
     config_.show_scroll_bar = chk_show_scrollbar_->isChecked();
+    config_.auto_check_update = chk_auto_check_update_->isChecked();
     UpdatePreview();
 }
 

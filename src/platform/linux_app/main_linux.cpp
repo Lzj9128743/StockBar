@@ -1,8 +1,10 @@
+#include "core/AppVersion.h"
 #include "core/ConfigManager.h"
 #include "core/StockService.h"
 #include "ui/SettingsDialog.h"
 #include "ui/StockTickerWidget.h"
 #include "ui/StockTooltipWidget.h"
+#include "ui/UpdateDialog.h"
 
 #include <QApplication>
 #include <QEvent>
@@ -161,12 +163,18 @@ private:
 
     void OpenSettings() {
         tooltip_->hide();
-        SettingsDialog dlg(service_->GetConfig(), service_->GetAllDisplayQuotes(), this);
+        SettingsDialog dlg(service_->GetConfig(), service_->GetAllDisplayQuotes(), this, service_);
         if (dlg.exec() == QDialog::Accepted) {
             service_->UpdateConfig(dlg.GetUpdatedConfig(), true);
             ticker_->RefreshNow();
             adjustSize();
         }
+    }
+
+    void OpenUpdate() {
+        tooltip_->hide();
+        UpdateDialog dlg(service_, std::nullopt, this);
+        dlg.exec();
     }
 
     void ShowContextMenu(const QPoint& global_pos) {
@@ -199,6 +207,7 @@ private:
         connect(act_ashare, &QAction::triggered, this, [this]() { service_->ToggleRefreshSchedule(); });
 
         menu.addSeparator();
+        connect(menu.addAction(QStringLiteral("检查更新...")), &QAction::triggered, this, [this]() { OpenUpdate(); });
         connect(menu.addAction(QStringLiteral("贴近屏幕右下角")), &QAction::triggered, this, [this]() { PlaceNearBottomRight(); });
         connect(menu.addAction(QStringLiteral("退出独立悬浮条")), &QAction::triggered, this, []() { QApplication::quit(); });
         menu.exec(global_pos);
@@ -228,7 +237,7 @@ int main(int argc, char* argv[]) {
 
     QApplication app(argc, argv);
     app.setApplicationName(QStringLiteral("stockbar"));
-    app.setApplicationVersion(QStringLiteral("1.2.0"));
+    app.setApplicationVersion(QString::fromLatin1(kAppVersion));
 
     bool settings_only = false;
     for (int i = 1; i < argc; ++i) {
@@ -247,7 +256,7 @@ int main(int argc, char* argv[]) {
 
     if (settings_only) {
         // 打开设置页时直接读取最新配置（后台同步拉取实时价）
-        SettingsDialog dlg(service.GetConfig(), service.GetAllDisplayQuotes(), nullptr);
+        SettingsDialog dlg(service.GetConfig(), service.GetAllDisplayQuotes(), nullptr, &service);
         if (dlg.exec() == QDialog::Accepted) {
             service.UpdateConfig(dlg.GetUpdatedConfig(), true);
         }

@@ -385,6 +385,11 @@ std::string ConfigManager::Serialize(const PluginConfig& config) {
     j["win_floating_mode"] = config.win_floating_mode;
     j["win_dock_left"] = config.win_dock_left;
     j["win_offset_x"] = config.win_offset_x;
+    j["auto_check_update"] = config.auto_check_update;
+    j["skipped_version"] = config.skipped_version;
+    j["update_mirror_prefix"] = config.update_mirror_prefix;
+    j["update_etag"] = config.update_etag;
+    j["last_update_check_sec"] = config.last_update_check_sec;
 
     json arr = json::array();
     for (const auto& item : config.watchlist) {
@@ -426,6 +431,11 @@ bool ConfigManager::Deserialize(const std::string& json_str, PluginConfig& out_c
         cfg.win_floating_mode = j.value("win_floating_mode", false);
         cfg.win_dock_left = j.value("win_dock_left", false);
         cfg.win_offset_x = j.value("win_offset_x", 0);
+        cfg.auto_check_update = j.value("auto_check_update", true);
+        cfg.skipped_version = j.value("skipped_version", "");
+        cfg.update_mirror_prefix = j.value("update_mirror_prefix", "");
+        cfg.update_etag = j.value("update_etag", "");
+        cfg.last_update_check_sec = j.value("last_update_check_sec", static_cast<int64_t>(0));
 
         if (j.contains("watchlist") && j["watchlist"].is_array()) {
             for (const auto& ji : j["watchlist"]) {

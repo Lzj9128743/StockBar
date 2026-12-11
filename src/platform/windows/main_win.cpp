@@ -1,5 +1,6 @@
 #include "WinTaskbarHost.h"
 #include "WinThemeHelper.h"
+#include "core/AppVersion.h"
 #include "core/ConfigManager.h"
 #include "core/StockService.h"
 
@@ -48,7 +49,7 @@ int main(int argc, char* argv[]) {
 
     QApplication app(argc, argv);
     app.setApplicationName(QStringLiteral("StockBar"));
-    app.setApplicationVersion(QStringLiteral("1.2.0"));
+    app.setApplicationVersion(QString::fromLatin1(kAppVersion));
     app.setQuitOnLastWindowClosed(false);
     ApplyWindowsAppPalette(app);
 

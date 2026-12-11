@@ -5,6 +5,7 @@
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPalette>
+#include <QResizeEvent>
 #include <QWheelEvent>
 #include <algorithm>
 #include <cmath>
@@ -273,6 +274,25 @@ void DrawScrollBar(QPainter& p, int x, int y, int w, int h, const RenderSnapshot
     p.drawRoundedRect(QRect(bar_x, thumb_y, kScrollBarWidth, thumb_h), 1.5, 1.5);
 }
 
+void DrawHorizontalScrollBar(QPainter& p, int x, int y, int w, int h, const RenderSnapshot& snap, const PaletteColors& pal) {
+    if (!ShouldShowScrollBar(snap) || w < 14 || snap.total_count <= 1) return;
+    const size_t total = snap.total_count;
+    const size_t cur = snap.page_index % total;
+
+    int bar_x = x + 4;
+    int bar_w = std::max(8, w - 8);
+    int bar_y = y + h - kScrollBarWidth - 2;
+    int thumb_w = std::min(bar_w, std::max(6, static_cast<int>(bar_w / total)));
+    int travel = std::max(0, bar_w - thumb_w);
+    int thumb_x = bar_x + static_cast<int>((travel * cur) / (total - 1));
+
+    p.setPen(Qt::NoPen);
+    p.setBrush(pal.track_color);
+    p.drawRoundedRect(QRect(bar_x, bar_y, bar_w, kScrollBarWidth), 1.5, 1.5);
+    p.setBrush(pal.thumb_color);
+    p.drawRoundedRect(QRect(thumb_x, bar_y, thumb_w, kScrollBarWidth), 1.5, 1.5);
+}
+
 } // namespace
 
 StockTickerWidget::StockTickerWidget(StockService* service, QWidget* parent)
@@ -317,12 +337,39 @@ void StockTickerWidget::RefreshNow() {
     if (preview_mode_ || !service_) return;
     SyncSystemThemeColor();
     int old_w = cached_width_px_;
+    int old_h = cached_vert_height_px_;
     QSize sz = sizeHint();
-    if (sz.width() != old_w) {
+    if ((orientation_ == Qt::Horizontal && sz.width() != old_w) ||
+        (orientation_ == Qt::Vertical && sz.height() != old_h)) {
         updateGeometry();
         emit geometryNeedsUpdate();
     }
     update();
+}
+
+void StockTickerWidget::SetOrientation(Qt::Orientation orientation) {
+    if (orientation_ == orientation) return;
+    orientation_ = orientation;
+    if (orientation_ == Qt::Vertical) {
+        setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+    } else {
+        setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Expanding);
+    }
+    cached_width_ver_ = 0;
+    updateGeometry();
+    emit geometryNeedsUpdate();
+    update();
+}
+
+void StockTickerWidget::SetVerticalWidth(int width_px) {
+    int clamped = std::clamp(width_px, 36, 140);
+    if (vertical_width_px_ == clamped) return;
+    vertical_width_px_ = clamped;
+    if (orientation_ == Qt::Vertical) {
+        updateGeometry();
+        emit geometryNeedsUpdate();
+        update();
+    }
 }
 
 void StockTickerWidget::SetDarkThemeOverride(std::optional<bool> dark_mode) {
@@ -385,10 +432,36 @@ int StockTickerWidget::ComputeRequiredWidth(const RenderSnapshot& snap, const QF
     return std::max(132, 6 + cols.name_w + 5 + cols.price_w + 6 + cols.pct_w + 6 + bar_space);
 }
 
+QFont StockTickerWidget::ComputeVerticalFont(int width_px) const {
+    QFont f = font();
+    int px = (width_px < 48) ? 9 : ((width_px < 60) ? 10 : 11);
+    f.setPixelSize(px);
+    return f;
+}
+
+int StockTickerWidget::ComputeRequiredVerticalHeight(const RenderSnapshot& snap, int width_px) const {
+    QFont vf = ComputeVerticalFont(width_px);
+    QFontMetrics fm(vf);
+    const int row_h = fm.height() + 1;
+    const int card_h = row_h * 3 + 4;
+    const size_t cards = (snap.display_mode == DisplayMode::DoubleLineDual && snap.total_count >= 2) ? 2 : 1;
+    const bool has_bar = ShouldShowScrollBar(snap);
+    int total_h = static_cast<int>(cards) * card_h + (cards > 1 ? 3 : 0) + (has_bar ? 7 : 0) + 4;
+    return std::max(44, total_h);
+}
+
 QSize StockTickerWidget::sizeHint() const {
-    const int h = (height() >= 24) ? height() : 40;
     RenderSnapshot snap = preview_mode_ ? preview_snapshot_
                                         : (service_ ? service_->GetRenderSnapshot() : RenderSnapshot{});
+
+    if (orientation_ == Qt::Vertical) {
+        const int w = std::clamp((width() >= 36 && width() <= 140) ? width() : vertical_width_px_, 36, 140);
+        int h = ComputeRequiredVerticalHeight(snap, w);
+        cached_vert_height_px_ = h;
+        return QSize(w, h);
+    }
+
+    const int h = (height() >= 24) ? height() : 40;
     QFont rf = ComputeRenderFont(h, snap.display_mode);
     int measured = ComputeRequiredWidth(snap, rf);
 
@@ -423,6 +496,11 @@ void StockTickerWidget::paintEvent(QPaintEvent* /*event*/) {
                                         : (service_ ? service_->GetRenderSnapshot() : RenderSnapshot{});
     const bool dark_mode = IsDarkTheme();
     const bool flash_now = preview_mode_ ? preview_flash_highlight_ : flash_highlight_;
+    if (orientation_ == Qt::Vertical) {
+        PaintVertical(p, w, h, snap, dark_mode, flash_now);
+        return;
+    }
+
     const PaletteColors pal = MakePalette(dark_mode, snap);
 
     QFont rf = ComputeRenderFont(h, snap.display_mode);
@@ -520,6 +598,100 @@ void StockTickerWidget::paintEvent(QPaintEvent* /*event*/) {
     }
 }
 
+void StockTickerWidget::PaintVertical(
+    QPainter& p,
+    int w, int h,
+    const RenderSnapshot& snap,
+    bool dark_mode,
+    bool flash_now) {
+    const PaletteColors pal = MakePalette(dark_mode, snap);
+    QFont vf = ComputeVerticalFont(w);
+    p.setFont(vf);
+    QFontMetrics fm(vf);
+
+    if (snap.visible_items.empty()) {
+        p.setPen(pal.muted_color);
+        p.drawText(QRect(2, 0, std::max(1, w - 4), h), Qt::AlignCenter | Qt::TextWordWrap,
+                   snap.loading ? QStringLiteral("加载中") : QStringLiteral("双击\n设置"));
+        return;
+    }
+
+    const bool has_bar = ShouldShowScrollBar(snap);
+    const int bar_h = has_bar ? 7 : 0;
+    const int content_h = std::max(12, h - bar_h - 2);
+    const size_t cards = (snap.display_mode == DisplayMode::DoubleLineDual && snap.visible_items.size() >= 2) ? 2 : 1;
+    const int sep_h = (cards > 1) ? 3 : 0;
+    const int card_h = std::max(12, (content_h - sep_h) / static_cast<int>(cards));
+    const int inner_w = std::max(1, w - 4);
+    const bool auto_compact_pct = snap.compact_percent || (w < 54);
+
+    auto draw_fit_center = [&](int y, int rh, const QString& text, const QColor& col) {
+        p.setPen(col);
+        QFont draw_font = vf;
+        QFontMetrics cur_fm(draw_font);
+        if (TextAdvance(cur_fm, text) > inner_w && draw_font.pixelSize() > 8) {
+            draw_font.setPixelSize(draw_font.pixelSize() - 1);
+            cur_fm = QFontMetrics(draw_font);
+        }
+        p.setFont(draw_font);
+        QString final_text = cur_fm.elidedText(text, Qt::ElideRight, inner_w);
+        p.drawText(QRect(2, y, inner_w, rh), Qt::AlignCenter | Qt::TextSingleLine, final_text);
+        p.setFont(vf);
+    };
+
+    bool visible_alert_flashing = false;
+    int cur_y = 2;
+    for (size_t i = 0; i < cards; ++i) {
+        const auto& dq = snap.visible_items[i];
+        const bool flashing = ShouldFlashItem(dq, snap, flash_now);
+        if (flashing) {
+            visible_alert_flashing = true;
+            QColor bg = (dq.alert.direction == AlertDirection::Down) ? pal.alert_down_bg : pal.alert_up_bg;
+            p.setPen(Qt::NoPen);
+            p.setBrush(bg);
+            p.drawRoundedRect(QRect(1, cur_y, std::max(1, w - 2), std::max(1, card_h - 1)), 3, 3);
+        }
+
+        const int r1 = card_h / 3;
+        const int r2 = card_h / 3;
+        const int r3 = std::max(1, card_h - r1 - r2);
+
+        const size_t max_name_chars = (w < 50) ? 3 : 4;
+        QString label = GetEntryLabel(dq, snap.volume_metric, max_name_chars);
+        QString price = GetEntryMainValue(dq, snap.volume_metric);
+        QString pct = GetEntryPctPart(dq, snap.volume_metric, auto_compact_pct);
+
+        QColor base_name_col = dq.is_volume_row ? pal.vol_name_color : pal.name_color;
+        QColor name_col = flashing ? pal.alert_fg : base_name_col;
+        QColor price_col = flashing ? pal.alert_fg : (dq.quote.valid ? pal.price_color : pal.muted_color);
+        QColor pct_col = flashing ? pal.alert_fg : PickEntryPctColor(dq, snap.volume_metric, pal);
+
+        draw_fit_center(cur_y, r1, label, name_col);
+        draw_fit_center(cur_y + r1, r2, price, price_col);
+        if (!pct.isEmpty()) {
+            draw_fit_center(cur_y + r1 + r2, r3, pct, pct_col);
+        }
+
+        cur_y += card_h;
+        if (i + 1 < cards) {
+            p.setPen(Qt::NoPen);
+            p.setBrush(dark_mode ? QColor(255, 255, 255, 34) : QColor(15, 23, 42, 28));
+            p.drawRect(QRect(6, cur_y + 1, std::max(2, w - 12), 1));
+            cur_y += sep_h;
+        }
+    }
+
+    if (has_bar) {
+        DrawHorizontalScrollBar(p, 0, 0, w, h, snap, pal);
+    }
+
+    if (snap.any_active_alert && !visible_alert_flashing && flash_now) {
+        p.setPen(Qt::NoPen);
+        p.setBrush(pal.alert_up_bg);
+        p.drawEllipse(QRect(w - 6, 2, 4, 4));
+    }
+}
+
 void StockTickerWidget::wheelEvent(QWheelEvent* event) {
     if (preview_mode_ || !service_) {
         QWidget::wheelEvent(event);
@@ -569,6 +741,18 @@ void StockTickerWidget::leaveEvent(QEvent* event) {
     QWidget::leaveEvent(event);
 }
 
+void StockTickerWidget::resizeEvent(QResizeEvent* event) {
+    QWidget::resizeEvent(event);
+    if (orientation_ == Qt::Vertical && event && event->size().width() >= 36) {
+        int new_w = std::clamp(event->size().width(), 36, 140);
+        if (vertical_width_px_ != new_w) {
+            vertical_width_px_ = new_w;
+            updateGeometry();
+            emit geometryNeedsUpdate();
+        }
+    }
+}
+
 void StockTickerWidget::changeEvent(QEvent* event) {
     if (event->type() == QEvent::PaletteChange ||
         event->type() == QEvent::ApplicationPaletteChange ||
@@ -585,8 +769,10 @@ void StockTickerWidget::OnTickTimer() {
     flash_highlight_ = !flash_highlight_;
 
     int prev_w = cached_width_px_;
+    int prev_h = cached_vert_height_px_;
     QSize sz = sizeHint();
-    if (sz.width() != prev_w) {
+    if ((orientation_ == Qt::Horizontal && sz.width() != prev_w) ||
+        (orientation_ == Qt::Vertical && sz.height() != prev_h)) {
         updateGeometry();
         emit geometryNeedsUpdate();
     }

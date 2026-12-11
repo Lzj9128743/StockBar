@@ -86,6 +86,12 @@ struct PluginConfig {
     bool win_floating_mode = false;  // false: 原生贴靠/嵌入任务栏；true: 独立悬浮盯盘条
     bool win_dock_left = false;      // false: 停靠在系统托盘左侧（靠右）；true: 停靠在任务栏左侧
     int win_offset_x = 0;            // 任务栏水平微调偏移像素（-400 ~ +400）
+    // 检查更新与在线更新配置
+    bool auto_check_update = true;   // 启动后自动检查更新（每 24 小时最多一次）
+    std::string skipped_version;     // 用户选择跳过的版本号（如 "1.3.1"）
+    std::string update_mirror_prefix;// 可选下载加速镜像前缀（留空表示直连 GitHub）
+    std::string update_etag;         // GitHub Releases API ETag（304 不耗配额）
+    int64_t last_update_check_sec = 0; // 上次自动检查更新的 Unix 时间戳（秒）
 };
 
 // 单只标的实时行情快照

@@ -92,6 +92,11 @@ WinTaskbarHost::WinTaskbarHost(StockService* service, UINT open_settings_msg, QW
     sync_timer_.setInterval(450);
     connect(&sync_timer_, &QTimer::timeout, this, &WinTaskbarHost::OnSyncTimer);
     sync_timer_.start();
+
+    // 启动 15 秒后静默检查一次 GitHub Releases（24小时限频 + ETag 防限流）
+    QTimer::singleShot(15000, this, [this]() {
+        UpdateDialog::CheckSilentlyAsync(service_, this);
+    });
 }
 
 WinTaskbarHost::~WinTaskbarHost() {
@@ -148,21 +153,37 @@ void WinTaskbarHost::SyncThemeAndAccent() {
     }
 }
 
-void WinTaskbarHost::ReserveWin10TaskListSpace(HWND rebar_hwnd, HWND task_list_hwnd, int reserve_px) {
+void WinTaskbarHost::ReserveWin10TaskListSpace(HWND rebar_hwnd, HWND task_list_hwnd, int reserve_px, bool horizontal) {
     if (!rebar_hwnd || !task_list_hwnd || reserve_px <= 0) return;
+    if (win10_reserved_tasklist_ && win10_reserved_horizontal_ != horizontal) {
+        RestoreWin10TaskListSpace();
+    }
     RECT rebar_rc{}, list_rc{};
     if (!GetWindowRect(rebar_hwnd, &rebar_rc) || !GetWindowRect(task_list_hwnd, &list_rc)) return;
 
-    int rebar_w = rebar_rc.right - rebar_rc.left;
-    int max_list_w = std::max(120, rebar_w - reserve_px - 6);
-    int cur_list_w = list_rc.right - list_rc.left;
-    if (cur_list_w > max_list_w) {
-        int list_h = list_rc.bottom - list_rc.top;
-        POINT top_left{list_rc.left, list_rc.top};
-        ScreenToClient(rebar_hwnd, &top_left);
-        MoveWindow(task_list_hwnd, top_left.x, top_left.y, max_list_w, list_h, TRUE);
-        win10_reserved_tasklist_ = task_list_hwnd;
-        win10_reserved_px_ = reserve_px;
+    POINT top_left{list_rc.left, list_rc.top};
+    ScreenToClient(rebar_hwnd, &top_left);
+
+    if (horizontal) {
+        int rebar_w = rebar_rc.right - rebar_rc.left;
+        int max_list_w = std::max<int>(120, rebar_w - reserve_px - 6);
+        int cur_list_w = list_rc.right - list_rc.left;
+        if (cur_list_w > max_list_w) {
+            MoveWindow(task_list_hwnd, top_left.x, top_left.y, max_list_w, list_rc.bottom - list_rc.top, TRUE);
+            win10_reserved_tasklist_ = task_list_hwnd;
+            win10_reserved_px_ = reserve_px;
+            win10_reserved_horizontal_ = true;
+        }
+    } else {
+        int rebar_h = rebar_rc.bottom - rebar_rc.top;
+        int max_list_h = std::max<int>(120, rebar_h - reserve_px - 6);
+        int cur_list_h = list_rc.bottom - list_rc.top;
+        if (cur_list_h > max_list_h) {
+            MoveWindow(task_list_hwnd, top_left.x, top_left.y, list_rc.right - list_rc.left, max_list_h, TRUE);
+            win10_reserved_tasklist_ = task_list_hwnd;
+            win10_reserved_px_ = reserve_px;
+            win10_reserved_horizontal_ = false;
+        }
     }
 }
 
@@ -177,8 +198,13 @@ void WinTaskbarHost::RestoreWin10TaskListSpace() {
     if (parent && GetWindowRect(parent, &parent_rc) && GetWindowRect(win10_reserved_tasklist_, &list_rc)) {
         POINT top_left{list_rc.left, list_rc.top};
         ScreenToClient(parent, &top_left);
-        int restored_w = std::max<int>(120, static_cast<int>(parent_rc.right - parent_rc.left - top_left.x));
-        MoveWindow(win10_reserved_tasklist_, top_left.x, top_left.y, restored_w, list_rc.bottom - list_rc.top, TRUE);
+        if (win10_reserved_horizontal_) {
+            int restored_w = std::max<int>(120, static_cast<int>(parent_rc.right - parent_rc.left - top_left.x));
+            MoveWindow(win10_reserved_tasklist_, top_left.x, top_left.y, restored_w, list_rc.bottom - list_rc.top, TRUE);
+        } else {
+            int restored_h = std::max<int>(120, static_cast<int>(parent_rc.bottom - parent_rc.top - top_left.y));
+            MoveWindow(win10_reserved_tasklist_, top_left.x, top_left.y, list_rc.right - list_rc.left, restored_h, TRUE);
+        }
     }
     win10_reserved_tasklist_ = nullptr;
     win10_reserved_px_ = 0;
@@ -202,6 +228,9 @@ void WinTaskbarHost::SyncTaskbarLayout() {
         if (!last_floating_mode_) {
             RestoreWin10TaskListSpace();
             last_floating_mode_ = true;
+            ticker_->SetOrientation(Qt::Horizontal);
+            ticker_->setMinimumWidth(0);
+            ticker_->setMaximumWidth(QWIDGETSIZE_MAX);
             if (auto* lay = layout()) lay->setContentsMargins(10, 4, 10, 4);
             ticker_->setFixedHeight(40);
             adjustSize();
@@ -248,29 +277,51 @@ void WinTaskbarHost::SyncTaskbarLayout() {
     const int tray_phys_h = tray_rc.bottom - tray_rc.top;
     const bool horizontal = (tray_phys_w >= tray_phys_h);
 
-    int target_logical_h = horizontal ? std::clamp(static_cast<int>(std::lround(tray_phys_h / dpr)) - 4, 28, 60) : 38;
-    if (ticker_->height() != target_logical_h) {
-        ticker_->setFixedHeight(target_logical_h);
+    // 识别任务栏所处屏幕边缘（下 / 上 / 左 / 右），用于竖向布局与气泡防出屏弹出方向
+    HMONITOR mon = MonitorFromWindow(tray_hwnd, MONITOR_DEFAULTTOPRIMARY);
+    MONITORINFO mi{};
+    mi.cbSize = sizeof(mi);
+    if (GetMonitorInfoW(mon, &mi)) {
+        if (horizontal) {
+            taskbar_edge_ = (tray_rc.top > (mi.rcMonitor.top + mi.rcMonitor.bottom) / 2)
+                                ? TaskbarEdge::Bottom : TaskbarEdge::Top;
+        } else {
+            taskbar_edge_ = (tray_rc.left < (mi.rcMonitor.left + mi.rcMonitor.right) / 2)
+                                ? TaskbarEdge::Left : TaskbarEdge::Right;
+        }
+    } else {
+        taskbar_edge_ = horizontal ? TaskbarEdge::Bottom : TaskbarEdge::Left;
     }
-    int target_logical_w = ticker_->sizeHint().width() + 12;
-    if (width() != target_logical_w || height() != target_logical_h + 4) {
-        resize(target_logical_w, target_logical_h + 4);
-    }
-
-    const int self_phys_w = static_cast<int>(std::lround(width() * dpr));
-    const int self_phys_h = static_cast<int>(std::lround(height() * dpr));
 
     HWND notify_hwnd = FindWindowExW(tray_hwnd, nullptr, L"TrayNotifyWnd", nullptr);
     HWND rebar_hwnd = FindWindowExW(tray_hwnd, nullptr, L"ReBarWindow32", nullptr);
     HWND task_list_hwnd = rebar_hwnd ? FindWindowExW(rebar_hwnd, nullptr, L"MSTaskSwWClass", nullptr) : nullptr;
 
-    int phys_x = tray_rc.right - self_phys_w - 8;
-    int phys_y = tray_rc.top + (tray_phys_h - self_phys_h) / 2;
+    int phys_x = tray_rc.left;
+    int phys_y = tray_rc.top;
 
     if (horizontal) {
+        ticker_->SetOrientation(Qt::Horizontal);
+        if (auto* lay = layout()) lay->setContentsMargins(6, 2, 6, 2);
+
+        int target_logical_h = std::clamp(static_cast<int>(std::lround(tray_phys_h / dpr)) - 4, 28, 60);
+        ticker_->setMinimumWidth(0);
+        ticker_->setMaximumWidth(QWIDGETSIZE_MAX);
+        if (ticker_->height() != target_logical_h) {
+            ticker_->setFixedHeight(target_logical_h);
+        }
+        int target_logical_w = ticker_->sizeHint().width() + 12;
+        if (width() != target_logical_w || height() != target_logical_h + 4) {
+            resize(target_logical_w, target_logical_h + 4);
+        }
+
+        const int self_phys_w = static_cast<int>(std::lround(width() * dpr));
+        const int self_phys_h = static_cast<int>(std::lround(height() * dpr));
+        phys_x = tray_rc.right - self_phys_w - 8;
+        phys_y = tray_rc.top + (tray_phys_h - self_phys_h) / 2;
+
         if (cfg.win_dock_left) {
             RestoreWin10TaskListSpace();
-            // 停靠在任务栏左侧（Win11 居中任务栏左侧空白充裕，或避开开始按钮）
             HWND start_hwnd = FindWindowExW(tray_hwnd, nullptr, L"Start", nullptr);
             int left_edge = tray_rc.left + static_cast<int>(std::lround(12 * dpr));
             if (start_hwnd && IsWindowVisible(start_hwnd)) {
@@ -281,28 +332,71 @@ void WinTaskbarHost::SyncTaskbarLayout() {
             }
             phys_x = left_edge;
         } else {
-            // 默认停靠在右侧系统托盘左边
             if (notify_hwnd && IsWindowVisible(notify_hwnd)) {
                 RECT nr{};
                 if (GetWindowRect(notify_hwnd, &nr)) {
                     phys_x = nr.left - self_phys_w - static_cast<int>(std::lround(6 * dpr));
                 }
             }
-            // Windows 10 上为行情条在任务栏应用区腾出槽位，避免遮挡打开的窗口按钮
             if (!WinThemeHelper::IsWindows11OrGreater() && rebar_hwnd && task_list_hwnd) {
-                ReserveWin10TaskListSpace(rebar_hwnd, task_list_hwnd, self_phys_w + static_cast<int>(std::lround(8 * dpr)));
+                ReserveWin10TaskListSpace(rebar_hwnd, task_list_hwnd,
+                                          self_phys_w + static_cast<int>(std::lround(8 * dpr)), true);
             }
         }
 
-        // 应用用户水平微调偏移并限制在任务栏可视范围内
         phys_x += static_cast<int>(std::lround(cfg.win_offset_x * dpr));
         phys_x = std::clamp(phys_x, static_cast<int>(tray_rc.left + 2),
-                            std::max(static_cast<int>(tray_rc.left + 2), static_cast<int>(tray_rc.right - self_phys_w - 2)));
+                            std::max<int>(static_cast<int>(tray_rc.left + 2), static_cast<int>(tray_rc.right - self_phys_w - 2)));
     } else {
-        // 竖向任务栏回退贴靠底部
-        RestoreWin10TaskListSpace();
+        // 左右两侧竖向任务栏：自动切换为纵向三行堆叠卡片，紧贴系统托盘区正上方并让出应用区高度
+        ticker_->SetOrientation(Qt::Vertical);
+        if (auto* lay = layout()) lay->setContentsMargins(2, 2, 2, 2);
+
+        int avail_logical_w = std::clamp(static_cast<int>(std::lround(tray_phys_w / dpr)) - 4, 38, 120);
+        ticker_->SetVerticalWidth(avail_logical_w);
+        int target_logical_h = ticker_->sizeHint().height();
+        ticker_->setFixedSize(avail_logical_w, target_logical_h);
+
+        int host_w = avail_logical_w + 4;
+        int host_h = target_logical_h + 4;
+        if (width() != host_w || height() != host_h) {
+            resize(host_w, host_h);
+        }
+
+        const int self_phys_w = static_cast<int>(std::lround(width() * dpr));
+        const int self_phys_h = static_cast<int>(std::lround(height() * dpr));
         phys_x = tray_rc.left + (tray_phys_w - self_phys_w) / 2;
-        phys_y = tray_rc.bottom - self_phys_h - 8;
+
+        if (cfg.win_dock_left) {
+            // 竖向模式下“靠左/靠上”停靠在开始按钮下方
+            RestoreWin10TaskListSpace();
+            HWND start_hwnd = FindWindowExW(tray_hwnd, nullptr, L"Start", nullptr);
+            int top_edge = tray_rc.top + static_cast<int>(std::lround(48 * dpr));
+            if (start_hwnd && IsWindowVisible(start_hwnd)) {
+                RECT sr{};
+                if (GetWindowRect(start_hwnd, &sr)) {
+                    top_edge = sr.bottom + static_cast<int>(std::lround(6 * dpr));
+                }
+            }
+            phys_y = top_edge;
+        } else {
+            // 默认停靠在竖向系统托盘（时钟/通知区）正上方
+            phys_y = tray_rc.bottom - self_phys_h - static_cast<int>(std::lround(8 * dpr));
+            if (notify_hwnd && IsWindowVisible(notify_hwnd)) {
+                RECT nr{};
+                if (GetWindowRect(notify_hwnd, &nr)) {
+                    phys_y = nr.top - self_phys_h - static_cast<int>(std::lround(6 * dpr));
+                }
+            }
+            if (!WinThemeHelper::IsWindows11OrGreater() && rebar_hwnd && task_list_hwnd) {
+                ReserveWin10TaskListSpace(rebar_hwnd, task_list_hwnd,
+                                          self_phys_h + static_cast<int>(std::lround(8 * dpr)), false);
+            }
+        }
+
+        phys_y += static_cast<int>(std::lround(cfg.win_offset_x * dpr));
+        phys_y = std::clamp(phys_y, static_cast<int>(tray_rc.top + 2),
+                            std::max<int>(static_cast<int>(tray_rc.top + 2), static_cast<int>(tray_rc.bottom - self_phys_h - 2)));
     }
 
     HWND self_hwnd = reinterpret_cast<HWND>(winId());
@@ -428,12 +522,25 @@ void WinTaskbarHost::ShowTooltipSmart() {
     int tx = anchor.x() + (width() - tooltip_->width()) / 2;
     int ty = anchor.y() - tooltip_->height() - 8;
 
+    const bool floating = service_ && service_->GetConfig().win_floating_mode;
+    if (!floating) {
+        if (taskbar_edge_ == TaskbarEdge::Top) {
+            ty = anchor.y() + height() + 8;
+        } else if (taskbar_edge_ == TaskbarEdge::Left) {
+            tx = anchor.x() + width() + 8;
+            ty = anchor.y() + (height() - tooltip_->height()) / 2;
+        } else if (taskbar_edge_ == TaskbarEdge::Right) {
+            tx = anchor.x() - tooltip_->width() - 8;
+            ty = anchor.y() + (height() - tooltip_->height()) / 2;
+        }
+    }
+
     QScreen* screen = QApplication::screenAt(anchor);
     if (!screen) screen = QApplication::primaryScreen();
     if (screen) {
         QRect g = screen->geometry();
-        tx = std::clamp(tx, g.left() + 8, std::max(g.left() + 8, g.right() - tooltip_->width() - 8));
-        if (ty < g.top() + 8) ty = anchor.y() + height() + 8;
+        tx = std::clamp(tx, g.left() + 8, std::max<int>(g.left() + 8, g.right() - tooltip_->width() - 8));
+        ty = std::clamp(ty, g.top() + 8, std::max<int>(g.top() + 8, g.bottom() - tooltip_->height() - 8));
     }
     tooltip_->move(tx, ty);
     tooltip_->show();
@@ -448,7 +555,7 @@ void WinTaskbarHost::OpenSettingsDialog() {
         return;
     }
 
-    auto* dlg = new SettingsDialog(service_->GetConfig(), service_->GetAllDisplayQuotes(), nullptr);
+    auto* dlg = new SettingsDialog(service_->GetConfig(), service_->GetAllDisplayQuotes(), nullptr, service_);
     dlg->setAttribute(Qt::WA_DeleteOnClose, true);
     settings_dialog_ = dlg;
 
@@ -458,6 +565,22 @@ void WinTaskbarHost::OpenSettingsDialog() {
         SyncTaskbarLayout();
     });
 
+    dlg->show();
+    dlg->raise();
+    dlg->activateWindow();
+}
+
+void WinTaskbarHost::OpenUpdateDialog() {
+    if (tooltip_) tooltip_->hide();
+    if (update_dialog_) {
+        update_dialog_->show();
+        update_dialog_->raise();
+        update_dialog_->activateWindow();
+        return;
+    }
+    auto* dlg = new UpdateDialog(service_, std::nullopt, nullptr);
+    dlg->setAttribute(Qt::WA_DeleteOnClose, true);
+    update_dialog_ = dlg;
     dlg->show();
     dlg->raise();
     dlg->activateWindow();
@@ -564,6 +687,9 @@ void WinTaskbarHost::PopulateContextMenu(QMenu& menu) {
     connect(act_autostart, &QAction::triggered, this, [](bool checked) {
         WinThemeHelper::SetAutoStartEnabled(checked);
     });
+
+    connect(menu.addAction(QStringLiteral("检查更新...")), &QAction::triggered,
+            this, &WinTaskbarHost::OpenUpdateDialog);
 
     menu.addSeparator();
     connect(menu.addAction(QStringLiteral("退出 StockBar")), &QAction::triggered,

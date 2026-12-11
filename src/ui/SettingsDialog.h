@@ -25,7 +25,8 @@ public:
     SettingsDialog(
         const PluginConfig& initial_config,
         const std::vector<DisplayQuote>& live_quotes,
-        QWidget* parent = nullptr);
+        QWidget* parent = nullptr,
+        StockService* service_for_update = nullptr);
     ~SettingsDialog() override = default;
 
     PluginConfig GetUpdatedConfig() const { return config_; }
@@ -58,6 +59,7 @@ private:
     void UpdateScrollColorButtons();
 
     PluginConfig config_;
+    StockService* service_for_update_ = nullptr;
     std::unordered_map<std::string, StockQuote> live_quotes_;
     std::vector<SearchCandidate> search_candidates_;
     bool syncing_ui_ = false;
@@ -109,6 +111,7 @@ private:
     QCheckBox* chk_alert_flash_ = nullptr;
     QCheckBox* chk_compact_pct_ = nullptr;
     QCheckBox* chk_show_scrollbar_ = nullptr;
+    QCheckBox* chk_auto_check_update_ = nullptr;
     QPushButton* btn_scroll_auto_ = nullptr;
     QPushButton* btn_scroll_custom_ = nullptr;
     std::vector<std::pair<QPushButton*, std::string>> scroll_preset_btns_;
